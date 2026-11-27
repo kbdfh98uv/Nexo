@@ -62,3 +62,7 @@ Configuración → Apariencia incluye seis fondos (incluido hexadecimal personal
 ## Interfaz visual (5.1)
 
 La bienvenida incluye una ilustración vectorial original dibujada con Canvas y cuatro accesos visuales. Configuración incorpora pestañas con iconos, tarjetas del asistente, una vista previa del chat, muestras de fondo y tipografía, y un selector ilustrado de formato FLUX.2. Las herramientas del compositor son una cuadrícula compacta; los menús contextuales e historial usan iconos. No hay nuevas dependencias ni recursos gráficos externos.
+
+## Navegación compacta (5.2)
+
+Título integrado en el encabezado, estados de finalización ocultos, progreso y errores visibles. Historial con favoritos, hoy, ayer, últimos 7 días y anteriores; las conversaciones sin fecha previa quedan en Anteriores. Pulsación prolongada para administrarlas. Diálogos de hasta 600 dp y tarjetas de imagen redondeadas. Sin nuevas dependencias.
