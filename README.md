@@ -54,3 +54,7 @@ En Auto, Gemini recibe el contexto y una función declarada `create_image`. Pued
 - Configuración → Asistente reúne los modelos de texto e imagen, tipo de respuesta, modo de asistencia y razonamiento. El tipo de respuesta manual sigue siendo para el próximo mensaje; luego vuelve a Auto.
 - El compositor tiene tres elementos: `+` para adjuntar, dictar, ampliar el editor y acceder a ideas; campo de texto; enviar/detener.
 - Mantené presionado un mensaje para copiar, seleccionar texto o editar. Las respuestas también tienen acciones por pulsación prolongada. Tocá el título para buscar y administrar el chat. Tocá una imagen para ampliarla o mantenela presionada para guardarla.
+
+## Personalización y código (5.0)
+
+Configuración → Apariencia incluye seis fondos (incluido hexadecimal personalizado), degradado opcional, cinco familias tipográficas del sistema y tamaño de chat de 12 a 28 sp. Los colores se adaptan al tema claro/oscuro para conservar legibilidad. Las respuestas con bloques de código de nivel superior muestran tarjetas monoespaciadas con copiar y descargar por bloque. Los bloques anidados y los bloques de mensajes del usuario también están accesibles desde la pulsación prolongada. La lectura en voz alta excluye bloques de código Markdown, código en línea y HTML; el texto sin marcado puede seguir leyéndose. Las preferencias se guardan localmente.
