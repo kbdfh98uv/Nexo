@@ -48,3 +48,9 @@ Se valida que estén los tres valores, sin mostrar las claves. Confirmar reempla
 ## Asistente multimodal integrado (4.8)
 
 En Auto, Gemini recibe el contexto y una función declarada `create_image`. Puede pedir una imagen nueva o una edición, incluso con solicitudes breves referidas a la conversación. NexoAI valida los argumentos y confirma el proveedor y el consumo antes de ejecutar la herramienta visual. Conserva la descripción contextual y el resultado real en el mismo historial. El texto de confirmación de Cloudflare se prepara con Gemini, sin una segunda llamada al modelo. No se ejecuta JSON escrito en texto ni se inventan resultados. El historial textual conserva la descripción de imágenes generadas, no sus píxeles para análisis; adjuntá la imagen si necesitás analizarla. Se conserva la salida manual y la ruta directa de imágenes si no hay clave Gemini. Cada llamada de orquestación consume cuota de Gemini; la imagen consume la cuota del proveedor elegido. No se ha realizado una prueba de API real en CI.
+
+## Chat minimalista (4.9)
+
+- Configuración → Asistente reúne los modelos de texto e imagen, tipo de respuesta, modo de asistencia y razonamiento. El tipo de respuesta manual sigue siendo para el próximo mensaje; luego vuelve a Auto.
+- El compositor tiene tres elementos: `+` para adjuntar, dictar, ampliar el editor y acceder a ideas; campo de texto; enviar/detener.
+- Mantené presionado un mensaje para copiar, seleccionar texto o editar. Las respuestas también tienen acciones por pulsación prolongada. Tocá el título para buscar y administrar el chat. Tocá una imagen para ampliarla o mantenela presionada para guardarla.
