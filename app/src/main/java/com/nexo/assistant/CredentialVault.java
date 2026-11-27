@@ -38,6 +38,20 @@ final class CredentialVault {
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,iv));
         return new String(cipher.doFinal(data),StandardCharsets.UTF_8);
     }
+    private String encrypt(String value) throws Exception {
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(true));
+        byte[] data=cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+        return Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(data,Base64.NO_WRAP);
+    }
+    String account(String fallback){return prefs.getString("cloudflare_account_v1",fallback);}
+    void writeCloud(String value,String account)throws Exception{
+        SharedPreferences.Editor editor=prefs.edit();if(value.isEmpty())editor.remove(VALUE);else editor.putString(VALUE,encrypt(value));
+        if(!editor.putString("cloudflare_account_v1",account).commit())throw new java.io.IOException("Credential save failed");
+    }
+    static void importBoth(CredentialVault gemini,CredentialVault cloud,ApiImport input)throws Exception{
+        String first=gemini.encrypt(input.gemini),second=cloud.encrypt(input.cloudflare);
+        if(!gemini.prefs.edit().putString(gemini.VALUE,first).putString(cloud.VALUE,second).putString("cloudflare_account_v1",input.account).commit())throw new java.io.IOException("Credential import failed");
+    }
     void write(String value) throws Exception {
         if(value.isEmpty()){if(!prefs.edit().remove(VALUE).commit())throw new java.io.IOException("Credential removal failed");return;}
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(true));
