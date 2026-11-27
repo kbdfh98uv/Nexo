@@ -12,7 +12,7 @@ final class Gemini {
     void run(String key,String model,String effort,String instruction,JSONArray history,Sink sink) throws Exception {
         if(!model.matches("[a-zA-Z0-9._-]+"))throw new IOException("Nombre de modelo inválido");
         JSONObject body=new JSONObject().put("contents",history).put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",instruction))));
-        if(model.startsWith("gemini-3.1-flash-lite"))body.put("generationConfig",new JSONObject().put("thinkingConfig",new JSONObject().put("thinkingLevel",effort)));
+        String level=ModelCatalog.thinking(model,effort);if(!level.isEmpty())body.put("generationConfig",new JSONObject().put("thinkingConfig",new JSONObject().put("thinkingLevel",level)));
         byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);if(bytes.length>19*1024*1024)throw new IOException("La conversación supera 19 MiB; iniciá otro chat.");
         if(cancelled)throw new InterruptedIOException();
         HttpURLConnection c=(HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/models/"+model+":streamGenerateContent?alt=sse").openConnection();connection=c;
@@ -46,14 +46,14 @@ final class Gemini {
         }finally{c.disconnect();connection=null;}
     }
 
-    void runCloudImage(String account,String token,String prompt,Sink sink)throws Exception{
+    void runCloudImage(String account,String token,String model,String prompt,JSONArray history,int width,int height,Sink sink)throws Exception{
         if(!account.matches("[a-fA-F0-9]{32}")||token.isEmpty())throw new IOException("Configurá las credenciales de Cloudflare.");
         if(prompt.trim().isEmpty()||prompt.length()>2048)throw new IOException("FLUX necesita una descripción de hasta 2048 caracteres.");
-        byte[] bytes=new JSONObject().put("prompt",prompt).put("steps",4).toString().getBytes(StandardCharsets.UTF_8);
+        if(!ModelCatalog.validImage(model))throw new IOException("Modelo de Cloudflare no válido.");boolean flux2=ModelCatalog.flux2(model);String boundary="NexoAI"+java.util.UUID.randomUUID().toString().replace("-","");byte[] bytes=flux2?imageMultipart(boundary,model,prompt,history,width,height):new JSONObject().put("prompt",prompt).put("steps",4).toString().getBytes(StandardCharsets.UTF_8);
         if(cancelled)throw new InterruptedIOException();
-        HttpURLConnection c=(HttpURLConnection)new URL("https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell").openConnection();connection=c;
+        HttpURLConnection c=(HttpURLConnection)new URL("https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/"+model).openConnection();connection=c;
         try{
-            if(cancelled)throw new InterruptedIOException();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(120000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json, image/*");c.setFixedLengthStreamingMode(bytes.length);
+            if(cancelled)throw new InterruptedIOException();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(180000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type",flux2?"multipart/form-data; boundary="+boundary:"application/json");c.setRequestProperty("Accept","application/json, image/*");c.setFixedLengthStreamingMode(bytes.length);
             try(OutputStream out=c.getOutputStream()){out.write(bytes);}
             int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
             byte[] raw;try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(cancelled)throw new InterruptedIOException();if(out.size()+n>16*1024*1024)throw new IOException("La imagen supera el límite de respuesta.");out.write(buf,0,n);}raw=out.toByteArray();}
@@ -64,7 +64,22 @@ final class Gemini {
             byte[] image=android.util.Base64.decode(data,android.util.Base64.DEFAULT);if(image.length<12)throw new IOException("Imagen inválida.");
             String mime;if((image[0]&255)==255&&(image[1]&255)==216)mime="image/jpeg";else if((image[0]&255)==137&&image[1]==80&&image[2]==78&&image[3]==71)mime="image/png";else if(image[0]==82&&image[1]==73&&image[2]==70&&image[3]==70&&image[8]==87&&image[9]==69&&image[10]==66&&image[11]==80)mime="image/webp";else throw new IOException("Formato de imagen no compatible.");
             if(cancelled)throw new InterruptedIOException();
-            parts.put(new JSONObject().put("inlineData",new JSONObject().put("mimeType",mime).put("data",data)));sink.update("Imagen generada con FLUX.1 Schnell.",null);
+            parts.put(new JSONObject().put("inlineData",new JSONObject().put("mimeType",mime).put("data",data)));sink.update("Imagen generada con "+ModelCatalog.imageName(model)+".",null);
         }finally{c.disconnect();connection=null;}
+    }
+
+    private void writeUtf8(OutputStream out,String s)throws IOException{out.write(s.getBytes(StandardCharsets.UTF_8));}
+    private void formField(OutputStream out,String boundary,String name,String value)throws IOException{writeUtf8(out,"--"+boundary+"\r\nContent-Disposition: form-data; name=\""+name+"\"\r\n\r\n"+value+"\r\n");}
+    private byte[] imageMultipart(String boundary,String model,String prompt,JSONArray history,int width,int height)throws Exception{
+        ByteArrayOutputStream out=new ByteArrayOutputStream();formField(out,boundary,"prompt",prompt);formField(out,boundary,"width",Integer.toString(width));formField(out,boundary,"height",Integer.toString(height));
+        if(model.equals(ModelCatalog.IMAGE_IDS[2]))formField(out,boundary,"steps","28");
+        JSONObject last=history.optJSONObject(history.length()-1);JSONArray input=last==null?null:last.optJSONArray("parts");int refs=0;
+        if(input!=null)for(int i=0;i<input.length();i++){JSONObject part=input.optJSONObject(i),blob=part==null?null:part.optJSONObject("inlineData");if(blob==null)continue;if(!blob.optString("mimeType").startsWith("image/"))throw new IOException("Solo se admiten imágenes de referencia.");if(refs>=4)throw new IOException("Máximo cuatro referencias.");if(cancelled)throw new InterruptedIOException();
+            byte[] raw=android.util.Base64.decode(blob.optString("data"),android.util.Base64.DEFAULT);
+            android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length,opts);if(opts.outWidth<=0||opts.outHeight<=0)throw new IOException("No se pudo leer una imagen de referencia.");
+            int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>960&&sample<32768)sample*=2;opts.inJustDecodeBounds=false;opts.inSampleSize=sample;android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length,opts);if(bmp==null)throw new IOException("Imagen de referencia inválida.");
+            android.graphics.Bitmap scaled=bmp;try{int max=Math.max(bmp.getWidth(),bmp.getHeight());if(max>480){float scale=480f/max;scaled=android.graphics.Bitmap.createScaledBitmap(bmp,Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)),true);}writeUtf8(out,"--"+boundary+"\r\nContent-Disposition: form-data; name=\"input_image_"+refs+"\"; filename=\"reference-"+refs+".jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");if(!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,out))throw new IOException("No se pudo preparar la referencia.");writeUtf8(out,"\r\n");refs++;}finally{if(scaled!=bmp)scaled.recycle();bmp.recycle();}
+        }
+        writeUtf8(out,"--"+boundary+"--\r\n");return out.toByteArray();
     }
 }
