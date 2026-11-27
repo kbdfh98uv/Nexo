@@ -2,6 +2,12 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.nexo.assistant'
     compileSdk 35
-    defaultConfig { applicationId 'com.nexo.assistant'; minSdk 26; targetSdk 34; versionCode 32; versionName '3.2-android' }
+    defaultConfig { applicationId 'com.nexo.assistant'; minSdk 26; targetSdk 34; versionCode 33; versionName '3.3-android' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'io.noties.markwon:core:4.6.2'
+    implementation 'io.noties.markwon:ext-tables:4.6.2'
+    implementation 'io.noties.markwon:ext-strikethrough:4.6.2'
 }

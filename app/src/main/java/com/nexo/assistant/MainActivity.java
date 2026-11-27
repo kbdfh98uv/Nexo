@@ -17,6 +17,12 @@ import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import org.json.*;
+import io.noties.markwon.Markwon;
+import io.noties.markwon.AbstractMarkwonPlugin;
+import io.noties.markwon.MarkwonConfiguration;
+import io.noties.markwon.core.MarkwonTheme;
+import io.noties.markwon.ext.tables.TablePlugin;
+import io.noties.markwon.ext.strikethrough.StrikethroughPlugin;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -25,13 +31,36 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
     private int bg,panel,accent,fg,muted,border,userBg,soft,onAccent; private boolean light;
+    private Markwon markdown;
+    private void initMarkdown(){
+        markdown=Markwon.builder(this)
+            .usePlugin(StrikethroughPlugin.create())
+            .usePlugin(TablePlugin.create(builder -> builder.tableBorderColor(border).tableBorderWidth(dp(1)).tableCellPadding(dp(6)).tableHeaderRowBackgroundColor(soft).tableEvenRowBackgroundColor(panel).tableOddRowBackgroundColor(bg)))
+            .usePlugin(new AbstractMarkwonPlugin(){
+                @Override public void configureTheme(MarkwonTheme.Builder builder){
+                    builder.linkColor(accent).blockMargin(dp(20)).blockQuoteColor(accent).codeTextColor(fg).codeBackgroundColor(soft).codeBlockTextColor(fg).codeBlockBackgroundColor(panel).codeMultilineMargin(dp(10)).listItemColor(accent);
+                }
+                @Override public void configureConfiguration(MarkwonConfiguration.Builder builder){
+                    builder.linkResolver((view,link)->{
+                        Uri uri=Uri.parse(link);
+                        String scheme=uri.getScheme();
+                        if(!"https".equalsIgnoreCase(scheme)&&!"http".equalsIgnoreCase(scheme)){toast("Enlace no compatible");return;}
+                        if(uri.getHost()==null)return;
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException ex){toast("No hay una aplicación para abrir este enlace");}
+                    });
+                }
+            }).build();
+    }
+    private void showMarkdown(TextView target,String source){
+        markdown.setMarkdown(target,source);
+    }
     private LinearLayout root, transcript, composer, attachedRow;
     private ScrollView scroll; private EditText input; private TextView modeButton,effortButton,status,streamText;
     private JSONArray chats=new JSONArray(); private JSONObject chat; private JSONArray attachments=new JSONArray();
     private String key="",model="gemini-3.1-flash-lite",custom="",theme="Oscuro",effort="MINIMAL";
     private static final String[] EFFORTS={"MINIMAL","LOW","MEDIUM","HIGH"}, EFFORT_LABELS={"Mínimo","Bajo","Medio","Máximo"};
     private boolean busy,follow=true,destroyed; private Gemini job; private final StringBuilder pending=new StringBuilder(); private JSONObject latestUsage; private final StringBuilder answer=new StringBuilder(); private long started;
-    private final Runnable flush=new Runnable(){public void run(){flushNow();if(busy&&!destroyed)ui.postDelayed(this,60);}};
+    private final Runnable flush=new Runnable(){public void run(){flushNow();if(busy&&!destroyed)ui.postDelayed(this,150);}};
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private int color(String v){return Color.parseColor(v);}
     private JSONObject obj(Object... kv){JSONObject o=new JSONObject();try{for(int i=0;i<kv.length;i+=2)o.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalStateException(e);}return o;}
@@ -95,7 +124,7 @@ public final class MainActivity extends Activity {
     private ImageView sendIcon;
     private void setSendState(boolean generating){sendIcon.setImageDrawable(new Glyph(generating?"stop":"send",onAccent));sendIcon.setContentDescription(generating?"Detener generación":"Enviar mensaje");sendIcon.setEnabled(true);}
     private void render(){
-        String draft=input==null?"":input.getText().toString();palette();root=col();root.setBackground(new Atmosphere());root.setPadding(dp(16),dp(8),dp(16),dp(8));root.setFocusableInTouchMode(true);setContentView(root);root.requestFocus();
+        String draft=input==null?"":input.getText().toString();palette();initMarkdown();root=col();root.setBackground(new Atmosphere());root.setPadding(dp(16),dp(8),dp(16),dp(8));root.setFocusableInTouchMode(true);setContentView(root);root.requestFocus();
         LinearLayout top=row();top.addView(iconButton("menu","Historial",soft,fg,this::history));gap(top,10);
         LinearLayout brand=col();LinearLayout nameRow=row();nameRow.addView(icon("spark",accent,20));gap(nameRow,5);TextView name=text("nexo.",25,fg);weight(name,750);name.setLetterSpacing(-.045f);nameRow.addView(name);brand.addView(nameRow);gap(brand,3);TextView modelText=text(model,11,muted);modelText.setSingleLine(true);modelText.setEllipsize(android.text.TextUtils.TruncateAt.END);brand.addView(modelText);top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         top.addView(iconButton("plus","Nuevo chat",Color.TRANSPARENT,fg,()->{if(!busy){input.setText("");newChat();}}));gap(top,4);top.addView(iconButton("settings","Configuración",soft,fg,this::settings));root.addView(top);gap(root,10);
@@ -121,7 +150,7 @@ public final class MainActivity extends Activity {
     private TextView addMessage(JSONObject m,int index){
         boolean user=m.optString("role").equals("user");LinearLayout card=col();card.setPadding(dp(user?16:3),dp(12),dp(user?16:3),dp(12));if(user)card.setBackground(shape(userBg,0,24));
         LinearLayout labelRow=row();if(!user){ImageView mark=icon("spark",accent,30);mark.setBackground(shape(soft,0,11));mark.setPadding(dp(6),dp(6),dp(6),dp(6));labelRow.addView(mark);gap(labelRow,8);}TextView label=text(user?"Vos":"nexo.",13,user?muted:accent);weight(label,700);labelRow.addView(label);if(!user){gap(labelRow,8);labelRow.addView(text("Gemini",11,muted));}card.addView(labelRow);gap(card,8);
-        String value=m.optString("text");JSONArray fs=m.optJSONArray("files");if(fs!=null)for(int i=0;i<fs.length();i++)value+="\n📎 "+fs.optString(i);TextView body=text(value,16,fg);body.setTextIsSelectable(true);body.setLineSpacing(dp(4),1.10f);card.addView(body);
+        String value=m.optString("text");JSONArray fs=m.optJSONArray("files");if(fs!=null)for(int i=0;i<fs.length();i++)value+="\n📎 "+fs.optString(i);TextView body=text(value,16,fg);body.setTextIsSelectable(true);body.setLineSpacing(dp(4),1.10f);if(!user)showMarkdown(body,value);card.addView(body);
         if(index>=0){gap(card,7);LinearLayout actions=row();actions.addView(iconButton("copy","Copiar mensaje",Color.TRANSPARENT,muted,()->copy(m.optString("text"))));if(!user&&index==messages().length()-1){gap(actions,4);actions.addView(iconButton("retry","Regenerar respuesta",Color.TRANSPARENT,muted,this::regenerate));}card.addView(actions);}
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(user?dp(36):0,0,user?0:dp(6),dp(15));transcript.addView(card,p);return body;
     }
@@ -181,7 +210,7 @@ public final class MainActivity extends Activity {
     private void sendOrStop(){if(busy){if(job!=null){Gemini active=job;new Thread(active::cancel,"nexo-cancel").start();}sendIcon.setEnabled(false);status.setText("Deteniendo…");return;}if(key.isEmpty()){settings();return;}String s=input.getText().toString().trim();if(s.isEmpty()&&attachments.length()==0)return;JSONArray parts=new JSONArray(),names=new JSONArray();if(!s.isEmpty())parts.put(obj("text",s));for(int i=0;i<attachments.length();i++){JSONObject a=attachments.optJSONObject(i);parts.put(a.optJSONObject("part"));names.put(a.optString("name"));}if(messages().length()==0)put(chat,"title",s.isEmpty()?"Adjunto":s.substring(0,Math.min(45,s.length())));messages().put(obj("role","user","text",s,"parts",parts,"files",names));attachments=new JSONArray();input.setText("");save();render();generate();}
     private void regenerate(){if(busy||messages().length()==0)return;if(key.isEmpty()){settings();return;}int n=messages().length()-1;if(!messages().optJSONObject(n).optString("role").equals("model"))return;messages().remove(n);save();render();generate();}
     private void generate(){if(busy)return;JSONArray hist=new JSONArray();for(int i=0;i<messages().length();i++){JSONObject m=messages().optJSONObject(i);JSONArray p=m.optJSONArray("parts");if(p!=null&&p.length()>0)hist.put(obj("role",m.optString("role"),"parts",p));}final String requestKey=key,requestModel=model,requestEffort=effort,instruction=Modes.INSTRUCTIONS[Modes.safe(chat.optInt("mode"))]+"\n\n"+custom;busy=true;follow=true;started=SystemClock.elapsedRealtime();answer.setLength(0);synchronized(pending){pending.setLength(0);latestUsage=null;}job=new Gemini();final Gemini g=job;setSendState(true);status.setText("Generando respuesta…");streamText=addMessage(obj("role","model","text",""),-1);ui.post(flush);new Thread(()->{String error=null;try{g.run(requestKey,requestModel,requestEffort,instruction,hist,(delta,usage)->{synchronized(pending){pending.append(delta);if(usage!=null)latestUsage=usage;}});}catch(Exception e){error=g.cancelled?"Generación detenida":(e.getMessage()==null?"Error de conexión":e.getMessage());}String err=error;ui.post(()->finish(g,err));},"nexo-stream").start();}
-    private void flushNow(){String s;synchronized(pending){s=pending.toString();pending.setLength(0);}if(!s.isEmpty()&&streamText!=null){answer.append(s);streamText.append(s);if(follow)scrollBottom();}}
+    private void flushNow(){String s;synchronized(pending){s=pending.toString();pending.setLength(0);}if(!s.isEmpty()&&streamText!=null){answer.append(s);showMarkdown(streamText,answer.toString());if(follow)scrollBottom();}}
     private void finish(Gemini g,String err){if(destroyed||g!=job)return;flushNow();busy=false;ui.removeCallbacks(flush);String response=answer.toString();JSONObject usage; synchronized(pending){usage=latestUsage;}if(!response.isEmpty()){JSONArray p=err==null&&g.parts.length()>0?g.parts:new JSONArray().put(obj("text",response));messages().put(obj("role","model","text",response,"parts",p,"interrupted",err!=null));}job=null;save();render();String info=err==null?"Respuesta finalizada":err;if(usage!=null)info+=" · "+usage.optInt("totalTokenCount")+" tokens";info+=" · "+(SystemClock.elapsedRealtime()-started)/1000.0+" s";status.setText(info);}
     private void toast(String s){Toast.makeText(this,s==null?"Error":s,Toast.LENGTH_SHORT).show();}
 }
