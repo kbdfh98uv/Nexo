@@ -11,6 +11,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Probar núcleo y personalidad
+        run: |
+          mkdir -p core-test-out
+          javac -encoding UTF-8 -d core-test-out app/src/main/java/com/nexo/assistant/{Modes,Personality,Sse}.java tests/CoreTest.java
+          java -cp core-test-out com.nexo.assistant.CoreTest
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
