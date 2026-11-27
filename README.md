@@ -58,3 +58,7 @@ En Auto, Gemini recibe el contexto y una función declarada `create_image`. Pued
 ## Personalización y código (5.0)
 
 Configuración → Apariencia incluye seis fondos (incluido hexadecimal personalizado), degradado opcional, cinco familias tipográficas del sistema y tamaño de chat de 12 a 28 sp. Los colores se adaptan al tema claro/oscuro para conservar legibilidad. Las respuestas con bloques de código de nivel superior muestran tarjetas monoespaciadas con copiar y descargar por bloque. Los bloques anidados y los bloques de mensajes del usuario también están accesibles desde la pulsación prolongada. La lectura en voz alta excluye bloques de código Markdown, código en línea y HTML; el texto sin marcado puede seguir leyéndose. Las preferencias se guardan localmente.
+
+## Interfaz visual (5.1)
+
+La bienvenida incluye una ilustración vectorial original dibujada con Canvas y cuatro accesos visuales. Configuración incorpora pestañas con iconos, tarjetas del asistente, una vista previa del chat, muestras de fondo y tipografía, y un selector ilustrado de formato FLUX.2. Las herramientas del compositor son una cuadrícula compacta; los menús contextuales e historial usan iconos. No hay nuevas dependencias ni recursos gráficos externos.
