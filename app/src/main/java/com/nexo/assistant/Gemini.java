@@ -30,4 +30,19 @@ final class Gemini {
             });}
         } finally {c.disconnect();connection=null;}
     }
+
+    boolean hasImage(){for(int i=0;i<parts.length();i++){JSONObject p=parts.optJSONObject(i),b=p==null?null:p.optJSONObject("inlineData");if(b!=null&&b.optString("mimeType").startsWith("image/")&&!b.optString("data").isEmpty())return true;}return false;}
+    void runImage(String key,String model,JSONArray history,Sink sink)throws Exception{
+        if(!model.matches("[a-zA-Z0-9._-]+"))throw new IOException("Nombre de modelo inválido");
+        JSONObject body=new JSONObject().put("contents",history).put("generationConfig",new JSONObject().put("responseModalities",new JSONArray().put("TEXT").put("IMAGE")));
+        byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);if(bytes.length>19*1024*1024)throw new IOException("La solicitud de imagen supera 19 MiB.");
+        if(cancelled)throw new InterruptedIOException();HttpURLConnection c=(HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent").openConnection();connection=c;
+        try{if(cancelled)throw new InterruptedIOException();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(180000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("x-goog-api-key",key);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+            int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
+            byte[] raw;try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(cancelled)throw new InterruptedIOException();if(out.size()+n>24*1024*1024)throw new IOException("La imagen supera el límite de respuesta.");out.write(buf,0,n);}raw=out.toByteArray();}
+            JSONObject result=new JSONObject(new String(raw,StandardCharsets.UTF_8));JSONArray candidates=result.optJSONArray("candidates");StringBuilder text=new StringBuilder();
+            if(candidates!=null&&candidates.length()>0){JSONObject candidate=candidates.getJSONObject(0);JSONObject content=candidate.optJSONObject("content");JSONArray output=content==null?null:content.optJSONArray("parts");if(output!=null)for(int i=0;i<output.length();i++){JSONObject p=output.getJSONObject(i);if(p.optBoolean("thought",false))continue;JSONObject inline=p.optJSONObject("inlineData");if(inline!=null&&inline.optString("mimeType").startsWith("image/")&&!inline.optString("data").isEmpty())parts.put(p);else if(p.has("text")){text.append(p.optString("text"));parts.put(p);}}}
+            if(cancelled)throw new InterruptedIOException();sink.update(text.toString(),result.optJSONObject("usageMetadata"));if(!hasImage())throw new IOException("El modelo no devolvió una imagen. Revisá el texto o probá otra solicitud.");
+        }finally{c.disconnect();connection=null;}
+    }
 }
