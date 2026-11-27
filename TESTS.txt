@@ -1,0 +1,4 @@
+OK: SSE multiline/CRLF/EOF, 4 modos, cancelaci?n del parser
+OK: Java syntax (parse only, no Android SDK)
+OK XML well formed
+APK NOT BUILT; Android SDK unavailable.

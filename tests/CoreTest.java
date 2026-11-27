@@ -1,0 +1,4 @@
+package com.nexo.assistant;
+import java.io.*;import java.util.*;
+public class CoreTest { public static void main(String[] args)throws Exception{
+List<String> events=new ArrayList<>();Sse.read(new BufferedReader(new StringReader(":comment\r\ndata: uno\r\ndata: dos\r\n\r\ndata: tres\n\ndata: final")),events::add);if(!events.equals(Arrays.asList("uno\ndos","tres","final")))throw new AssertionError(events);if(Modes.LABELS.length!=4||!Modes.LABELS[Modes.safe(-1)].equals("Cotidiano")||!Modes.LABELS[2].equals("Liceo"))throw new AssertionError();Thread.currentThread().interrupt();try{Sse.read(new BufferedReader(new StringReader("data: test\n\n")),events::add);throw new AssertionError("no cancellation");}catch(InterruptedIOException expected){Thread.interrupted();}System.out.println("OK: SSE multiline/CRLF/EOF, 4 modos, cancelación del parser");}}
