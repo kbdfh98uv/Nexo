@@ -14,11 +14,12 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** Local-only credentials: AES-GCM encrypted with a non-exportable Android Keystore key. */
 final class CredentialVault {
-    private static final String ALIAS="NexoAI.Gemini.AES.v1";
+    private final String ALIAS;
     private static final String PREF="nexo_credentials";
-    private static final String VALUE="gemini_v1";
+    private final String VALUE;
     private final SharedPreferences prefs;
-    CredentialVault(Context context){prefs=context.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
+    CredentialVault(Context context){this(context,"Gemini","gemini_v1");}
+    CredentialVault(Context context,String provider,String value){ALIAS="NexoAI."+provider+".AES.v1";VALUE=value;prefs=context.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     private SecretKey key(boolean create) throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
         java.security.Key existing=store.getKey(ALIAS,null);

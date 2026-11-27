@@ -45,4 +45,26 @@ final class Gemini {
             if(cancelled)throw new InterruptedIOException();sink.update(text.toString(),result.optJSONObject("usageMetadata"));if(!hasImage())throw new IOException("El modelo no devolvió una imagen. Revisá el texto o probá otra solicitud.");
         }finally{c.disconnect();connection=null;}
     }
+
+    void runCloudImage(String account,String token,String prompt,Sink sink)throws Exception{
+        if(!account.matches("[a-fA-F0-9]{32}")||token.isEmpty())throw new IOException("Configurá las credenciales de Cloudflare.");
+        if(prompt.trim().isEmpty()||prompt.length()>2048)throw new IOException("FLUX necesita una descripción de hasta 2048 caracteres.");
+        byte[] bytes=new JSONObject().put("prompt",prompt).put("steps",4).toString().getBytes(StandardCharsets.UTF_8);
+        if(cancelled)throw new InterruptedIOException();
+        HttpURLConnection c=(HttpURLConnection)new URL("https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell").openConnection();connection=c;
+        try{
+            if(cancelled)throw new InterruptedIOException();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(120000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json, image/*");c.setFixedLengthStreamingMode(bytes.length);
+            try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+            int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);
+            byte[] raw;try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(cancelled)throw new InterruptedIOException();if(out.size()+n>16*1024*1024)throw new IOException("La imagen supera el límite de respuesta.");out.write(buf,0,n);}raw=out.toByteArray();}
+            String contentType=c.getContentType();String data;
+            if(contentType!=null&&contentType.startsWith("image/"))data=android.util.Base64.encodeToString(raw,android.util.Base64.NO_WRAP);
+            else{JSONObject envelope=new JSONObject(new String(raw,StandardCharsets.UTF_8));JSONObject result=envelope.optJSONObject("result");if(!envelope.optBoolean("success",true)||result==null)throw new IOException("Cloudflare no pudo generar la imagen. Revisá la cuota y los permisos en su panel.");data=result.optString("image");}
+            if(data.isEmpty())throw new IOException("Cloudflare no devolvió una imagen.");
+            byte[] image=android.util.Base64.decode(data,android.util.Base64.DEFAULT);if(image.length<12)throw new IOException("Imagen inválida.");
+            String mime;if((image[0]&255)==255&&(image[1]&255)==216)mime="image/jpeg";else if((image[0]&255)==137&&image[1]==80&&image[2]==78&&image[3]==71)mime="image/png";else if(image[0]==82&&image[1]==73&&image[2]==70&&image[3]==70&&image[8]==87&&image[9]==69&&image[10]==66&&image[11]==80)mime="image/webp";else throw new IOException("Formato de imagen no compatible.");
+            if(cancelled)throw new InterruptedIOException();
+            parts.put(new JSONObject().put("inlineData",new JSONObject().put("mimeType",mime).put("data",data)));sink.update("Imagen generada con FLUX.1 Schnell.",null);
+        }finally{c.disconnect();connection=null;}
+    }
 }
