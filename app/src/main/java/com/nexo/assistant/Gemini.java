@@ -6,7 +6,7 @@ import org.json.*;
 final class Gemini {
     interface Sink { void update(String delta,JSONObject usage); }
     volatile HttpURLConnection connection;
-    volatile boolean cancelled;
+    volatile boolean cancelled, incomplete;
     final JSONArray parts=new JSONArray();
     void cancel(){cancelled=true;HttpURLConnection c=connection;if(c!=null)c.disconnect();}
     void run(String key,String model,String effort,String instruction,JSONArray history,Sink sink) throws Exception {
@@ -25,7 +25,7 @@ final class Gemini {
                 if(cancelled)throw new InterruptedIOException();if(data.equals("[DONE]"))return;
                 JSONObject event=new JSONObject(data);if(event.has("error"))throw new IOException(event.getJSONObject("error").optString("message","Error del proveedor"));
                 JSONObject feedback=event.optJSONObject("promptFeedback");if(feedback!=null&&!feedback.optString("blockReason").isEmpty())throw new IOException("Solicitud bloqueada: "+feedback.optString("blockReason"));
-                JSONArray candidates=event.optJSONArray("candidates");StringBuilder delta=new StringBuilder();if(candidates!=null&&candidates.length()>0){JSONObject cand=candidates.getJSONObject(0);JSONObject content=cand.optJSONObject("content");if(content!=null){JSONArray p=content.optJSONArray("parts");if(p!=null)for(int i=0;i<p.length();i++){JSONObject part=p.getJSONObject(i);if(!part.optBoolean("thought",false)){delta.append(part.optString("text"));parts.put(part);}else if(part.has("thoughtSignature")){parts.put(part);}}}String finish=cand.optString("finishReason");if(!finish.isEmpty()&&!finish.equals("STOP")&&!finish.equals("MAX_TOKENS"))throw new IOException("Generación finalizada: "+finish);}
+                JSONArray candidates=event.optJSONArray("candidates");StringBuilder delta=new StringBuilder();if(candidates!=null&&candidates.length()>0){JSONObject cand=candidates.getJSONObject(0);JSONObject content=cand.optJSONObject("content");if(content!=null){JSONArray p=content.optJSONArray("parts");if(p!=null)for(int i=0;i<p.length();i++){JSONObject part=p.getJSONObject(i);if(!part.optBoolean("thought",false)){delta.append(part.optString("text"));parts.put(part);}else if(part.has("thoughtSignature")){parts.put(part);}}}String finish=cand.optString("finishReason");if(finish.equals("MAX_TOKENS"))incomplete=true;if(!finish.isEmpty()&&!finish.equals("STOP")&&!finish.equals("MAX_TOKENS"))throw new IOException("Generación finalizada: "+finish);}
                 sink.update(delta.toString(),event.optJSONObject("usageMetadata"));
             });}
         } finally {c.disconnect();connection=null;}
