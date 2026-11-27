@@ -1,4 +1,4 @@
-# NexoAI Android 3.8
+# NexoAI Android 4.6
 
 Asistente nativo de Android (Java + Android Views y Markwon), sin WebView ni navegador integrado. Android 8.0 o superior. Usa la API Gemini de Google con una personalidad configurable propia, cuatro modos de asistencia y streaming SSE.
 
@@ -23,3 +23,10 @@ JDK 17, Android SDK 35, Android Gradle Plugin 8.7.3, Gradle 8.9. Ejecutar `gradl
 ## Privacidad y limitaciones
 
 La app no incluye telemetría propia. Los mensajes y adjuntos enviados se procesan mediante Gemini; el historial y borradores se almacenan en el espacio privado de la app. Las exportaciones incluyen texto y nombres de adjuntos, no los binarios ni la clave API. No hay sincronización con Windows. Los proveedores distintos de Gemini no están portados. La compilación CI no sustituye las pruebas funcionales y visuales en un dispositivo real; la disponibilidad de voz depende del dispositivo.
+
+## Modelos y generación de imágenes (4.6)
+
+- Tocá el encabezado de NexoAI para seleccionar modelos Gemini de texto; se conserva el modelo anterior al actualizar. La compatibilidad, cuota y facturación dependen de la cuenta y del modelo. Los modelos personalizados usan el razonamiento predeterminado si no hay una configuración conocida.
+- El compositor muestra un selector de imagen y otro de salida automática, imagen o texto. Cloudflare usa FLUX.2 Klein 9B por defecto; permite seleccionar Klein 4B, Dev o Schnell. FLUX.2 usa multipart y admite hasta cuatro referencias reducidas localmente a un máximo de 480 px por lado, más formatos cuadrado, horizontal, vertical o compacto. Schnell no edita imágenes ni usa dimensiones personalizadas. Gemini Image es una opción explícita alternativa.
+- Configuración → Conexión → Proveedor de imágenes: Account ID y token Workers AI de Cloudflare. El token se cifra con Android Keystore. No hay cambios automáticos a servicios de pago. La generación requiere confirmación y el límite gratuito es compartido por la cuenta. El historial local guarda imágenes generadas, pero las copias JSON son de texto y no incluyen imágenes ni credenciales.
+- Las imágenes se generan en servidores remotos, no en el teléfono. Se requiere conexión a Internet. No se ha realizado una prueba de API con credenciales reales en CI.
