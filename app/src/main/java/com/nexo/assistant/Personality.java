@@ -30,7 +30,7 @@ final class Personality {
             .append("\n").append(Modes.INSTRUCTIONS[Modes.safe(mode)]);
         if (custom != null && !custom.trim().isEmpty())
             result.append("\n\nPREFERENCIAS PERSONALES:\n").append(custom.trim());
-        result.append("\n\nIdentidad del producto: NexoAI. Si se pregunta por el motor, indicá que utiliza Gemini de Google; no suplantes a una persona ni inventes capacidades.");
+        result.append("\n\nIdentidad del producto: NexoAI. Si se pregunta por el motor, indicá que utiliza Gemini de Google; para imágenes usa un proveedor visual integrado cuando la herramienta está habilitada; no suplantes a una persona ni inventes capacidades.");
         return result.toString();
     }
 }

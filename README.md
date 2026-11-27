@@ -44,3 +44,7 @@ ID: TU_ACCOUNT_ID
 ```
 
 Se valida que estén los tres valores, sin mostrar las claves. Confirmar reemplaza ambas credenciales cifradas y selecciona Cloudflare para imágenes. No se realiza ninguna llamada de red al importar. El TXT original contiene secretos en claro: no subirlo al repositorio ni adjuntarlo al chat. La validación de formato no comprueba si las credenciales son válidas ante los proveedores.
+
+## Asistente multimodal integrado (4.8)
+
+En Auto, Gemini recibe el contexto y una función declarada `create_image`. Puede pedir una imagen nueva o una edición, incluso con solicitudes breves referidas a la conversación. NexoAI valida los argumentos y confirma el proveedor y el consumo antes de ejecutar la herramienta visual. Conserva la descripción contextual y el resultado real en el mismo historial. El texto de confirmación de Cloudflare se prepara con Gemini, sin una segunda llamada al modelo. No se ejecuta JSON escrito en texto ni se inventan resultados. El historial textual conserva la descripción de imágenes generadas, no sus píxeles para análisis; adjuntá la imagen si necesitás analizarla. Se conserva la salida manual y la ruta directa de imágenes si no hay clave Gemini. Cada llamada de orquestación consume cuota de Gemini; la imagen consume la cuota del proveedor elegido. No se ha realizado una prueba de API real en CI.
