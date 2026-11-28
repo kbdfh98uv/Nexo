@@ -11,7 +11,9 @@
 
 static GtkWidget *win,*root,*list,*scroll,*input,*status,*send_button,*title,*stream_label,*attached,*placeholder,*editor,*spinner,*jump;
 static GtkCssProvider *css;
-static GtkWidget *shell,*welcome_art;
+static GtkWidget *shell,*welcome_art,*workspace,*sidebar,*recent,*search_entry,*side_state,*header_brand,*feature_grid,*hero_brand,*hero_tag,*hero_title,*main_area;
+static int feature_columns=0;
+static gboolean sidebar_hidden=FALSE,wide_layout=FALSE;
 static gboolean closing=FALSE;
 static json_t *chats,*chat,*files;
 static Keys keys={0};
@@ -74,8 +76,8 @@ static GtkWidget *iconbtn(Icon i,const char *tip,GCallback cb,gpointer data){
 static void set_icon(GtkWidget *b,Icon i,const char *tip){GtkWidget *old=gtk_bin_get_child(GTK_BIN(b));if(old)gtk_widget_destroy(old);gtk_container_add(GTK_CONTAINER(b),glyph(i,22));gtk_widget_show_all(b);gtk_widget_set_tooltip_text(b,tip);atk_object_set_name(gtk_widget_get_accessible(b),tip);}
 static GtkWidget *tile(Icon i,const char *name,const char *detail,GCallback cb,gpointer data){
     GtkWidget *b=gtk_button_new(),*v=box(GTK_ORIENTATION_VERTICAL,8),*chip=box(GTK_ORIENTATION_HORIZONTAL,0),*t=label(name,"tile-title");
-    cls(b,"tile");cls(chip,"icon-chip");gtk_widget_set_halign(chip,GTK_ALIGN_START);pack(chip,glyph(i,21),FALSE);pack(v,chip,FALSE);gtk_label_set_xalign(GTK_LABEL(t),0);pack(v,t,FALSE);
-    if(detail&&*detail){GtkWidget *d=label(detail,"muted");gtk_label_set_xalign(GTK_LABEL(d),0);gtk_label_set_line_wrap(GTK_LABEL(d),TRUE);pack(v,d,FALSE);}
+    cls(b,"tile");cls(chip,"icon-chip");gtk_widget_set_halign(chip,GTK_ALIGN_START);pack(chip,glyph(i,21),FALSE);pack(v,chip,FALSE);gtk_label_set_xalign(GTK_LABEL(t),0);gtk_label_set_line_wrap(GTK_LABEL(t),TRUE);gtk_label_set_line_wrap_mode(GTK_LABEL(t),PANGO_WRAP_WORD_CHAR);pack(v,t,FALSE);
+    if(detail&&*detail){GtkWidget *d=label(detail,"muted");gtk_label_set_xalign(GTK_LABEL(d),0);gtk_label_set_line_wrap(GTK_LABEL(d),TRUE);gtk_label_set_line_wrap_mode(GTK_LABEL(d),PANGO_WRAP_WORD_CHAR);gtk_label_set_max_width_chars(GTK_LABEL(d),22);pack(v,d,FALSE);}
     gtk_container_add(GTK_CONTAINER(b),v);atk_object_set_name(gtk_widget_get_accessible(b),name);if(cb)g_signal_connect(b,"clicked",cb,data);return b;
 }
 
@@ -101,10 +103,10 @@ static void panel_width(Panel *p,int width){
     gtk_widget_set_margin_start(p->frame,margin);gtk_widget_set_margin_end(p->frame,margin);
 }
 static void panel_open(Panel *p,const char *heading){
-    memset(p,0,sizeof *p);p->parent=active_panel;active_panel=p;
+    memset(p,0,sizeof *p);p->parent=active_panel;active_panel=p;if(sidebar)gtk_widget_set_sensitive(sidebar,FALSE);
     p->previous=gtk_stack_get_visible_child(GTK_STACK(shell));p->frame=box(GTK_ORIENTATION_VERTICAL,12);cls(p->frame,"screen");
     gtk_widget_set_margin_top(p->frame,12);gtk_widget_set_margin_bottom(p->frame,12);
-    GtkAllocation alloc;gtk_widget_get_allocation(win,&alloc);panel_width(p,alloc.width);
+    GtkAllocation alloc;gtk_widget_get_allocation(shell,&alloc);panel_width(p,alloc.width);
     GtkWidget *header=box(GTK_ORIENTATION_HORIZONTAL,9);pack(header,iconbtn(I_CLOSE,"Volver",G_CALLBACK(panel_back),p),FALSE);
     GtkWidget *h=label(heading,"screen-title");gtk_label_set_xalign(GTK_LABEL(h),0);gtk_label_set_ellipsize(GTK_LABEL(h),PANGO_ELLIPSIZE_END);pack(header,h,TRUE);pack(p->frame,header,FALSE);
     pack(p->frame,gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),FALSE);
@@ -126,7 +128,7 @@ static int panel_run(Panel *p){
 }
 static gboolean close_after_panels(gpointer p){(void)p;gtk_widget_destroy(win);return G_SOURCE_REMOVE;}
 static void panel_close(Panel *p){
-    active_panel=p->parent;
+    active_panel=p->parent;if(sidebar)gtk_widget_set_sensitive(sidebar,active_panel==NULL);
     gtk_stack_set_visible_child(GTK_STACK(shell),p->previous);gtk_widget_destroy(p->frame);
     if(closing){if(active_panel)panel_finish(active_panel,0);else g_idle_add(close_after_panels,NULL);}
 }
@@ -144,6 +146,8 @@ static GtkWidget *scroll_body(GtkWidget *parent){
 }
 static gboolean confirm(const char *s);
 
+static void refresh_sidebar(void);
+static void update_layout(void);
 static void note(const char *s){gtk_label_set_text(GTK_LABEL(status),s?s:"");}
 static json_t *msgs(void){return json_object_get(chat,"messages");}
 static char *path(const char *name){return g_build_filename(dir,name,NULL);}
@@ -181,7 +185,7 @@ static double restore_top=0;
 static gboolean restore_scroll(gpointer p){(void)p;GtkAdjustment *a=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));gtk_adjustment_set_value(a,restore_top);return G_SOURCE_REMOVE;}
 static void scroll_changed(GtkAdjustment *a,gpointer p){(void)p;double gap=gtk_adjustment_get_upper(a)-gtk_adjustment_get_page_size(a)-gtk_adjustment_get_value(a);follow_scroll=gap<90;if(jump)gtk_widget_set_visible(jump,!follow_scroll);}
 static void jump_end(GtkWidget *w,gpointer p){(void)w;(void)p;follow_scroll=TRUE;endscroll(NULL);}
-static void input_changed(GtkTextBuffer *b,gpointer p){(void)p;if(!placeholder||!editor)return;gboolean empty=gtk_text_buffer_get_char_count(b)==0;gtk_widget_set_visible(placeholder,empty);gtk_widget_set_size_request(editor,-1,CLAMP(gtk_text_buffer_get_line_count(b)*23+18,48,133));}
+static void input_changed(GtkTextBuffer *b,gpointer p){(void)p;if(!placeholder||!editor)return;gboolean empty=gtk_text_buffer_get_char_count(b)==0;gtk_widget_set_visible(placeholder,empty);gtk_widget_set_size_request(editor,-1,CLAMP(gtk_text_buffer_get_line_count(b)*23+23,54,140));}
 static void set_input(const char *s){gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(input)),s,-1);gtk_widget_grab_focus(input);}
 static char *get_input(void){GtkTextBuffer *b=gtk_text_view_get_buffer(GTK_TEXT_VIEW(input));GtkTextIter a,z;gtk_text_buffer_get_bounds(b,&a,&z);return gtk_text_buffer_get_text(b,&a,&z,FALSE);}
 typedef struct {
@@ -283,22 +287,58 @@ static GtkWidget *card(json_t *m,gboolean live){
     if(!live){gtk_widget_add_events(ev,GDK_BUTTON_PRESS_MASK);g_signal_connect(ev,"button-press-event",G_CALLBACK(context),m);}return ev;
 }
 static void insert(GtkWidget *w,gpointer s){(void)w;set_input(s);}
-static gboolean draw(GtkWidget *w,cairo_t *cr,gpointer p){(void)p;GtkAllocation a;gtk_widget_get_allocation(w,&a);double x=a.width/2.,y=a.height/2.;double scale=MIN(1.,a.height/132.);cairo_translate(cr,x,y);cairo_scale(cr,scale,scale);cairo_translate(cr,-x,-y);
-    cairo_set_source_rgba(cr,.47,.79,.60,.7);cairo_set_line_width(cr,1.3);for(int i=0;i<2;i++){cairo_save(cr);cairo_translate(cr,x,y);cairo_rotate(cr,i?.28:-.23);cairo_scale(cr,115-i*19,43-i*8);cairo_arc(cr,0,0,1,0,2*G_PI);cairo_restore(cr);cairo_stroke(cr);}
-    cairo_set_source_rgb(cr,.137,.243,.188);cairo_arc(cr,x,y,43,0,2*G_PI);cairo_fill(cr);cairo_set_source_rgb(cr,.627,.96,.71);cairo_move_to(cr,x,y-41);cairo_curve_to(cr,x+6,y-7,x+7,y-6,x+41,y);cairo_curve_to(cr,x+7,y+6,x+6,y+7,x,y+41);cairo_curve_to(cr,x-6,y+7,x-7,y+6,x-41,y);cairo_curve_to(cr,x-7,y-6,x-6,y-7,x,y-41);cairo_fill(cr);cairo_arc(cr,x-102,y-12,5,0,2*G_PI);cairo_fill(cr);cairo_arc(cr,x+89,y+21,4,0,2*G_PI);cairo_fill(cr);return FALSE;}
-static void welcome(void){
-    static const char *head[]={"¿Qué hacemos hoy?","¿Entrenamos?","¿Qué aprendemos hoy?","¿Qué creamos hoy?"};
-    static const char *names[4][4]={{"Crear imagen","Aprender","Programar","Explorar ideas"},{"Crear rutina","Técnica","Plan semanal","Recuperación"},{"Comprender","Ejercicios","Preparar prueba","Resumir"},{"Escribir código","Depurar","Optimizar","Diseñar"}};
-    static const Icon icons[4][4]={{I_IMAGE,I_BOOK,I_CODE,I_BULB},{I_FIT,I_BOLT,I_BOOK,I_SPARK},{I_BOOK,I_EDIT,I_BULB,I_CHAT},{I_CODE,I_RETRY,I_BOLT,I_BULB}};
-    static const char *prompts[4][4]={{"Generá una imagen de ","Explicame de forma sencilla ","Ayudame a escribir código para ","Ayudame a explorar ideas sobre "},{"Creá una rutina para ","Ayudame a mejorar mi técnica en ","Planificá mi semana de ","Dame recomendaciones de recuperación para "},{"Ayudame a comprender ","Explicame paso a paso ","Ayudame a preparar una prueba de ","Resumí este material: "},{"Ayudame a escribir código para ","Ayudame a depurar ","Revisá y optimizá ","Ayudame a diseñar "}};
-    GtkWidget *v=box(GTK_ORIENTATION_VERTICAL,18),*a=gtk_drawing_area_new();welcome_art=a;g_object_add_weak_pointer(G_OBJECT(a),(gpointer*)&welcome_art);gtk_widget_set_valign(v,GTK_ALIGN_CENTER);gtk_widget_set_margin_top(v,12);gtk_widget_set_margin_bottom(v,24);GtkAllocation wa;gtk_widget_get_allocation(win,&wa);gtk_widget_set_size_request(a,-1,wa.height<570?90:132);g_signal_connect(a,"draw",G_CALLBACK(draw),NULL);pack(v,a,FALSE);
-    GtkWidget *hero=label(head[mode],"hero");gtk_label_set_line_wrap(GTK_LABEL(hero),TRUE);pack(v,hero,FALSE);
-    GtkWidget *grid=gtk_grid_new();gtk_grid_set_column_spacing(GTK_GRID(grid),9);gtk_grid_set_row_spacing(GTK_GRID(grid),9);gtk_grid_set_column_homogeneous(GTK_GRID(grid),TRUE);for(int i=0;i<4;i++){GtkWidget *b=tile(icons[mode][i],names[mode][i],NULL,G_CALLBACK(insert),(gpointer)prompts[mode][i]);gtk_widget_set_hexpand(b,TRUE);gtk_grid_attach(GTK_GRID(grid),b,i%2,i/2,1,1);}pack(v,grid,FALSE);pack(list,v,TRUE);
+
+static gboolean logo_draw(GtkWidget *w,cairo_t *cr,gpointer p){
+    (void)p;GtkAllocation a;gtk_widget_get_allocation(w,&a);double z=MIN(a.width,a.height)/108.;
+    cairo_translate(cr,(a.width-108*z)/2,(a.height-108*z)/2);cairo_scale(cr,z,z);
+    cairo_set_source_rgb(cr,.627,.96,.71);double r=24;cairo_new_sub_path(cr);cairo_arc(cr,84,24,r,-G_PI/2,0);cairo_arc(cr,84,84,r,0,G_PI/2);cairo_arc(cr,24,84,r,G_PI/2,G_PI);cairo_arc(cr,24,24,r,G_PI,3*G_PI/2);cairo_close_path(cr);cairo_fill(cr);
+    cairo_set_source_rgb(cr,.063,.141,.11);cairo_move_to(cr,54,16);cairo_curve_to(cr,58,39,68,50,92,54);cairo_curve_to(cr,68,58,58,69,54,92);cairo_curve_to(cr,50,69,39,58,16,54);cairo_curve_to(cr,39,50,50,39,54,16);cairo_fill(cr);return FALSE;
 }
-static void render(void){gboolean at_end=follow_scroll;GtkAdjustment *adj=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));restore_top=gtk_adjustment_get_value(adj);if(placeholder){static const char *h[]={"Preguntame lo que quieras…","¿Qué querés entrenar hoy?","Escribí tu consigna…","¿Qué vamos a programar?"};gtk_label_set_text(GTK_LABEL(placeholder),h[mode]);}gtk_container_foreach(GTK_CONTAINER(list),child_destroy,NULL);stream_label=NULL;gtk_label_set_text(GTK_LABEL(title),str(chat,"title"));if(!json_array_size(msgs()))welcome();else{size_t i;json_t *m;json_array_foreach(msgs(),i,m)pack(list,card(m,job&&i==json_array_size(msgs())-1),FALSE);}gtk_widget_show_all(list);gtk_widget_set_visible(title,json_array_size(msgs())>0);if(at_end)g_idle_add(endscroll,NULL);else g_idle_add(restore_scroll,NULL);}
+static GtkWidget *logo_widget(int size){GtkWidget *v=gtk_drawing_area_new();gtk_widget_set_size_request(v,size,size);gtk_widget_set_halign(v,GTK_ALIGN_CENTER);gtk_widget_set_valign(v,GTK_ALIGN_CENTER);g_signal_connect(v,"draw",G_CALLBACK(logo_draw),NULL);return v;}
+static void glow(cairo_t *cr,double x,double y,double radius,double r,double g,double b,double alpha){
+    cairo_pattern_t *p=cairo_pattern_create_radial(x,y,0,x,y,radius);cairo_pattern_add_color_stop_rgba(p,0,r,g,b,alpha);cairo_pattern_add_color_stop_rgba(p,1,r,g,b,0);cairo_set_source(cr,p);cairo_rectangle(cr,x-radius,y-radius,2*radius,2*radius);cairo_fill(cr);cairo_pattern_destroy(p);
+}
+static gboolean backdrop(GtkWidget *w,cairo_t *cr,gpointer unused){
+    (void)unused;GtkAllocation a;gtk_widget_get_allocation(w,&a);double width=a.width,height=a.height;
+    if(!chat||json_array_size(msgs())||!strcmp(theme,"Claro")||*bg)return FALSE;
+    glow(cr,width*.67,height*.26,width*.55,.02,.48,.34,.16);glow(cr,width*.95,height*.78,width*.42,.02,.36,.43,.17);
+    cairo_pattern_t *p=cairo_pattern_create_linear(0,0,width,height);cairo_pattern_add_color_stop_rgba(p,0,.14,.9,.55,.22);cairo_pattern_add_color_stop_rgba(p,.40,.05,.50,.35,.015);cairo_pattern_add_color_stop_rgba(p,1,.15,.95,.60,.18);
+    cairo_move_to(cr,0,0);cairo_curve_to(cr,width*.19,height*.02,width*.23,height*.40,width*.50,height*.31);cairo_curve_to(cr,width*.76,height*.22,width*.91,height*.06,width,0);cairo_line_to(cr,width,0);cairo_close_path(cr);cairo_set_source(cr,p);cairo_fill(cr);
+    cairo_move_to(cr,width*.34,height*.93);cairo_curve_to(cr,width*.65,height*.99,width*.82,height*.62,width,height*.57);cairo_line_to(cr,width,height*.72);cairo_curve_to(cr,width*.83,height*.82,width*.65,height,height*.34*0+width*.34,height);cairo_close_path(cr);cairo_set_source(cr,p);cairo_fill(cr);cairo_pattern_destroy(p);
+    cairo_set_source_rgba(cr,.35,1,.68,.23);cairo_set_line_width(cr,1.0);cairo_move_to(cr,0,0);cairo_curve_to(cr,width*.19,height*.02,width*.23,height*.40,width*.50,height*.31);cairo_stroke(cr);
+    cairo_move_to(cr,width*.34,height*.93);cairo_curve_to(cr,width*.65,height*.99,width*.82,height*.62,width,height*.57);cairo_stroke(cr);return FALSE;
+}
+
+static gboolean draw(GtkWidget *w,cairo_t *cr,gpointer p){(void)p;GtkAllocation a;gtk_widget_get_allocation(w,&a);double x=a.width/2.,y=a.height/2.;double scale=MIN(1.48,a.height/132.);cairo_translate(cr,x,y);cairo_scale(cr,scale,scale);cairo_translate(cr,-x,-y);
+    glow(cr,x,y,84,.22,.91,.58,.24);cairo_set_source_rgba(cr,.47,.94,.72,.78);cairo_set_line_width(cr,1.3);for(int i=0;i<2;i++){cairo_save(cr);cairo_translate(cr,x,y);cairo_rotate(cr,i?.28:-.23);cairo_scale(cr,115-i*19,43-i*8);cairo_arc(cr,0,0,1,0,2*G_PI);cairo_restore(cr);cairo_stroke(cr);}
+    cairo_set_source_rgb(cr,.137,.243,.188);cairo_arc(cr,x,y,43,0,2*G_PI);cairo_fill(cr);cairo_pattern_t *star=cairo_pattern_create_linear(x-30,y-41,x+30,y+41);cairo_pattern_add_color_stop_rgb(star,0,.86,1,.91);cairo_pattern_add_color_stop_rgb(star,1,.20,.92,.55);cairo_set_source(cr,star);cairo_pattern_destroy(star);cairo_move_to(cr,x,y-41);cairo_curve_to(cr,x+6,y-7,x+7,y-6,x+41,y);cairo_curve_to(cr,x+7,y+6,x+6,y+7,x,y+41);cairo_curve_to(cr,x-6,y+7,x-7,y+6,x-41,y);cairo_curve_to(cr,x-7,y-6,x-6,y-7,x,y-41);cairo_fill(cr);cairo_arc(cr,x-102,y-12,5,0,2*G_PI);cairo_fill(cr);cairo_arc(cr,x+89,y+21,4,0,2*G_PI);cairo_fill(cr);return FALSE;}
+static void feature_layout(int columns){
+    if(!feature_grid||feature_columns==columns)return;
+    GList *children=gtk_container_get_children(GTK_CONTAINER(feature_grid));if(!children)return;
+    GtkWidget *cards[4]={0};for(GList *l=children;l;l=l->next){GtkWidget *v=l->data;int i=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(v),"feature-index"))-1;if(i>=0&&i<4)cards[i]=g_object_ref(v);}
+    for(int i=0;i<4;i++)if(cards[i])gtk_container_remove(GTK_CONTAINER(feature_grid),cards[i]);
+    for(int i=0;i<4;i++)if(cards[i]){gtk_grid_attach(GTK_GRID(feature_grid),cards[i],i%columns,i/columns,1,1);g_object_unref(cards[i]);}
+    g_list_free(children);feature_columns=columns;gtk_widget_show_all(feature_grid);
+}
+static void welcome(void){
+    static const char *head[]={"¿Qué hacemos <span foreground=\"#77efac\">hoy?</span>","¿Entrenamos <span foreground=\"#77efac\">hoy?</span>","¿Qué aprendemos <span foreground=\"#77efac\">hoy?</span>","¿Qué creamos <span foreground=\"#77efac\">hoy?</span>"};
+    static const char *names[4][4]={{"Crear imagen","Programar","Aprender","Explorar ideas"},{"Crear rutina","Técnica","Plan semanal","Recuperación"},{"Comprender","Ejercicios","Preparar prueba","Resumir"},{"Escribir código","Depurar","Optimizar","Diseñar"}};
+    static const char *details[4][4]={{"Generá imágenes con IA","Escribí, mejorá y explicá código","Explicá temas, resumí y estudiá","Inspirate, planificá y resolvé dudas"},{"Entrená a tu ritmo","Mejorá tus movimientos","Organizá tus entrenamientos","Descansá y recuperate"},{"Entendé conceptos","Practicá paso a paso","Repasá antes de una prueba","Sintetizá tus materiales"},{"Creá software","Encontrá y corregí errores","Mejorá el rendimiento","Pensá la arquitectura"}};
+    static const Icon icons[4][4]={{I_IMAGE,I_CODE,I_BOOK,I_BULB},{I_FIT,I_BOLT,I_BOOK,I_SPARK},{I_BOOK,I_EDIT,I_BULB,I_CHAT},{I_CODE,I_RETRY,I_BOLT,I_BULB}};
+    static const char *prompts[4][4]={{"Generá una imagen de ","Ayudame a escribir código para ","Explicame de forma sencilla ","Ayudame a explorar ideas sobre "},{"Creá una rutina para ","Ayudame a mejorar mi técnica en ","Planificá mi semana de ","Dame recomendaciones de recuperación para "},{"Ayudame a comprender ","Explicame paso a paso ","Ayudame a preparar una prueba de ","Resumí este material: "},{"Ayudame a escribir código para ","Ayudame a depurar ","Revisá y optimizá ","Ayudame a diseñar "}};
+    static const char *colors[]={"feature-green","feature-purple","feature-blue","feature-gold"};
+    GtkWidget *v=box(GTK_ORIENTATION_VERTICAL,13),*a=gtk_drawing_area_new();welcome_art=a;g_object_add_weak_pointer(G_OBJECT(a),(gpointer*)&welcome_art);gtk_widget_set_valign(v,GTK_ALIGN_CENTER);gtk_widget_set_margin_top(v,8);gtk_widget_set_margin_bottom(v,20);gtk_widget_set_size_request(a,-1,172);g_signal_connect(a,"draw",G_CALLBACK(draw),NULL);pack(v,a,FALSE);
+    hero_brand=label("","hero-brand");g_object_add_weak_pointer(G_OBJECT(hero_brand),(gpointer*)&hero_brand);gtk_label_set_markup(GTK_LABEL(hero_brand),"Nexo<span foreground=\"#77efac\">AI</span>");pack(v,hero_brand,FALSE);
+    hero_tag=label("T U  A S I S T E N T E  I N T E L I G E N T E","hero-tag");g_object_add_weak_pointer(G_OBJECT(hero_tag),(gpointer*)&hero_tag);pack(v,hero_tag,FALSE);
+    hero_title=label("","desktop-hero");g_object_add_weak_pointer(G_OBJECT(hero_title),(gpointer*)&hero_title);gtk_label_set_markup(GTK_LABEL(hero_title),head[mode]);gtk_label_set_line_wrap(GTK_LABEL(hero_title),TRUE);gtk_label_set_justify(GTK_LABEL(hero_title),GTK_JUSTIFY_CENTER);gtk_widget_set_margin_top(hero_title,12);gtk_widget_set_margin_bottom(hero_title,12);pack(v,hero_title,FALSE);
+    feature_grid=gtk_grid_new();g_object_add_weak_pointer(G_OBJECT(feature_grid),(gpointer*)&feature_grid);gtk_grid_set_column_spacing(GTK_GRID(feature_grid),12);gtk_grid_set_row_spacing(GTK_GRID(feature_grid),12);gtk_grid_set_column_homogeneous(GTK_GRID(feature_grid),TRUE);feature_columns=2;
+    for(int i=0;i<4;i++){GtkWidget *b=tile(icons[mode][i],names[mode][i],details[mode][i],G_CALLBACK(insert),(gpointer)prompts[mode][i]);cls(b,"feature");cls(b,colors[i]);gtk_widget_set_hexpand(b,TRUE);g_object_set_data(G_OBJECT(b),"feature-index",GINT_TO_POINTER(i+1));gtk_grid_attach(GTK_GRID(feature_grid),b,i%2,i/2,1,1);}
+    pack(v,feature_grid,FALSE);pack(list,v,TRUE);
+}
+static void render(void){gboolean at_end=follow_scroll;GtkAdjustment *adj=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));restore_top=gtk_adjustment_get_value(adj);if(placeholder){static const char *h[]={"Preguntame lo que quieras…","¿Qué querés entrenar hoy?","Escribí tu consigna…","¿Qué vamos a programar?"};gtk_label_set_text(GTK_LABEL(placeholder),h[mode]);}gtk_container_foreach(GTK_CONTAINER(list),child_destroy,NULL);stream_label=NULL;gtk_label_set_text(GTK_LABEL(title),str(chat,"title"));if(!json_array_size(msgs()))welcome();else{size_t i;json_t *m;json_array_foreach(msgs(),i,m)pack(list,card(m,job&&i==json_array_size(msgs())-1),FALSE);}gtk_widget_show_all(list);refresh_sidebar();update_layout();if(main_area)gtk_widget_queue_draw(main_area);gtk_widget_set_visible(title,json_array_size(msgs())>0);if(at_end)g_idle_add(endscroll,NULL);else g_idle_add(restore_scroll,NULL);}
 static void attach_status(void){size_t n=json_array_size(files);char *s=g_strdup_printf("%zu adjunto(s) · quitar",n);gtk_button_set_label(GTK_BUTTON(attached),s);g_free(s);gtk_widget_set_visible(attached,n>0);}
 static void clearfiles(GtkWidget *w,gpointer p){(void)w;(void)p;if(!job){json_array_clear(files);attach_status();}}
-static void fresh(GtkWidget *w,gpointer p){(void)w;(void)p;if(job)return;char *id=g_uuid_string_random();follow_scroll=TRUE;chat=json_pack("{s:s,s:s,s:[]}","id",id,"title","Nuevo chat","messages");g_free(id);json_array_insert_new(chats,0,chat);clearfiles(NULL,NULL);set_input("");save();render();}
+static void fresh(GtkWidget *w,gpointer p){(void)w;(void)p;if(job||active_panel)return;char *id=g_uuid_string_random();follow_scroll=TRUE;chat=json_pack("{s:s,s:s,s:[]}","id",id,"title","Nuevo chat","messages");g_free(id);json_array_insert_new(chats,0,chat);clearfiles(NULL,NULL);set_input("");save();render();}
 static void selectchat(GtkWidget *w,gpointer c){follow_scroll=TRUE;chat=c;clearfiles(NULL,NULL);set_input("");save();render();panel_finish(g_object_get_data(G_OBJECT(w),"panel"),1);}
 static void exportchat(GtkWidget *w,gpointer p){(void)w;(void)p;char *f=choose(GTK_FILE_CHOOSER_ACTION_SAVE,"Exportar conversación","Nexo.md");if(f){GString *s=g_string_new(NULL);size_t i;json_t *m;json_array_foreach(msgs(),i,m)g_string_append_printf(s,"## %s\n%s\n\n",!strcmp(str(m,"role"),"user")?"Vos":"NexoAI",str(m,"text"));if(!g_file_set_contents(f,s->str,s->len,NULL))note("No se pudo exportar.");g_string_free(s,TRUE);g_free(f);}}
 static void history(GtkWidget *w,gpointer unused){
@@ -381,10 +421,77 @@ static void submit(GtkWidget *w,gpointer p){(void)w;(void)p;if(job){g_atomic_int
     set_input("");g_free(s);start(j);
 }
 static gboolean enter(GtkWidget *w,GdkEventKey *e,gpointer p){(void)w;(void)p;if((e->keyval==GDK_KEY_Return||e->keyval==GDK_KEY_KP_Enter)&&!(e->state&GDK_SHIFT_MASK)){submit(NULL,NULL);return TRUE;}return FALSE;}
-static void resize(GtkWidget *w,GtkAllocation *a,gpointer p){(void)w;GtkWidget *r=p;int margin=MAX(12,(a->width-820)/2);if(welcome_art)gtk_widget_set_size_request(welcome_art,-1,a->height<570?90:132);for(Panel *q=active_panel;q;q=q->parent)panel_width(q,a->width);if(gtk_widget_get_margin_start(r)!=margin){gtk_widget_set_margin_start(r,margin);gtk_widget_set_margin_end(r,margin);}}
-static void closewin(GtkWidget *w,gpointer p){(void)w;(void)p;if(job)g_atomic_int_set(&job->cancel,1);gtk_main_quit();}
-static gboolean smokequit(gpointer p){(void)p;const char *file=g_getenv("NEXO_SMOKE_SCREENSHOT");if(file&&*file){GdkWindow *surface=gtk_widget_get_window(win);if(surface){GdkPixbuf *image=gdk_pixbuf_get_from_window(surface,0,0,gdk_window_get_width(surface),gdk_window_get_height(surface));if(image){GError *error=NULL;if(!gdk_pixbuf_save(image,file,"png",&error,NULL)){g_printerr("Screenshot: %s\n",error->message);g_clear_error(&error);}g_object_unref(image);}}}gtk_widget_destroy(win);return G_SOURCE_REMOVE;}
 
+static void sidebar_chat(GtkWidget *w,gpointer c){(void)w;if(job||active_panel)return;follow_scroll=TRUE;chat=c;clearfiles(NULL,NULL);set_input("");save();render();}
+static GtkWidget *navrow(Icon icon,const char *name,GCallback cb,gpointer data){
+    GtkWidget *b=gtk_button_new(),*r=box(GTK_ORIENTATION_HORIZONTAL,11),*t=label(name,NULL);
+    cls(b,"nav-row");pack(r,glyph(icon,20),FALSE);gtk_label_set_xalign(GTK_LABEL(t),0);gtk_label_set_ellipsize(GTK_LABEL(t),PANGO_ELLIPSIZE_END);pack(r,t,TRUE);gtk_container_add(GTK_CONTAINER(b),r);
+    atk_object_set_name(gtk_widget_get_accessible(b),name);if(cb)g_signal_connect(b,"clicked",cb,data);return b;
+}
+static void refresh_sidebar(void){
+    if(!recent||!chats)return;gtk_container_foreach(GTK_CONTAINER(recent),child_destroy,NULL);
+    const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));char *needle=g_utf8_casefold(query,-1);size_t i;json_t *c;int count=0;
+    json_array_foreach(chats,i,c){const char *name=str(c,"title");char *fold=g_utf8_casefold(name,-1);gboolean match=!needle[0]||strstr(fold,needle)!=NULL;g_free(fold);if(!match)continue;
+        GtkWidget *b=navrow(I_CHAT,name,G_CALLBACK(sidebar_chat),c);cls(b,"recent-chat");if(c==chat)cls(b,"current-chat");gtk_widget_set_sensitive(b,!job);pack(recent,b,FALSE);count++;}
+    if(!count){GtkWidget *l=label(*needle?"Sin coincidencias":"Todavía no hay chats","muted");gtk_label_set_xalign(GTK_LABEL(l),0);pack(recent,l,FALSE);}g_free(needle);
+    gtk_widget_show_all(recent);if(side_state)gtk_label_set_text(GTK_LABEL(side_state),keys.gemini&&*keys.gemini?"API configurada · historial local":"Historial local");
+}
+static void search_changed(GtkEditable *w,gpointer p){(void)w;(void)p;refresh_sidebar();}
+static void show_chat(GtkWidget *w,gpointer p){(void)w;(void)p;if(active_panel||job)return;gtk_widget_grab_focus(input);}
+static void explore(GtkWidget *w,gpointer unused){
+    (void)w;(void)unused;if(job||active_panel)return;Panel p;panel_open(&p,"Explorar");
+    static const char *names[]={"Crear imagen","Programar","Aprender","Explorar ideas"};
+    static const char *prompts[]={"Generá una imagen de ","Ayudame a escribir código para ","Explicame de forma sencilla ","Ayudame a explorar ideas sobre "};
+    Icon icons[]={I_IMAGE,I_CODE,I_BOOK,I_BULB};GtkWidget *v=scroll_body(p.body);
+    for(int i=0;i<4;i++){GtkWidget *b=tile(icons[i],names[i],NULL,G_CALLBACK(context_choice),&p);g_object_set_data(G_OBJECT(b),"action",GINT_TO_POINTER(i+1));pack(v,b,FALSE);}
+    int result=panel_run(&p);panel_close(&p);if(result>0&&!closing)set_input(prompts[result-1]);
+}
+static void tools_screen(GtkWidget *w,gpointer unused){
+    (void)w;(void)unused;if(job||active_panel)return;Panel p;panel_open(&p,"Herramientas");
+    context_action(&p,I_ATTACH,"Adjuntar archivo",1);context_action(&p,I_DOWN,"Exportar conversación",2);context_action(&p,I_GEAR,"Configurar asistente",3);
+    int result=panel_run(&p);panel_close(&p);if(closing)return;if(result==1)attach(NULL,NULL);if(result==2)exportchat(NULL,NULL);if(result==3)settings(NULL,NULL);
+}
+static void toggle_sidebar(GtkWidget *w,gpointer unused){
+    (void)w;(void)unused;if(active_panel||job)return;
+    if(!wide_layout){history(NULL,NULL);return;}sidebar_hidden=!sidebar_hidden;update_layout();
+}
+static void find_chat(GtkWidget *w,gpointer unused){(void)w;(void)unused;if(active_panel||job)return;if(!wide_layout){history(NULL,NULL);return;}sidebar_hidden=FALSE;update_layout();gtk_widget_grab_focus(search_entry);}
+static GtkWidget *make_sidebar(void){
+    GtkWidget *s=box(GTK_ORIENTATION_VERTICAL,9);cls(s,"desktop-sidebar");gtk_widget_set_size_request(s,274,-1);
+    GtkWidget *brand=box(GTK_ORIENTATION_HORIZONTAL,12),*words=box(GTK_ORIENTATION_VERTICAL,3),*name=label("","sidebar-brand");
+    gtk_label_set_markup(GTK_LABEL(name),"Nexo<span foreground=\"#77efac\">AI</span>");gtk_label_set_xalign(GTK_LABEL(name),0);pack(words,name,FALSE);
+    GtkWidget *tag=label("Tu asistente inteligente","sidebar-tag");gtk_label_set_xalign(GTK_LABEL(tag),0);pack(words,tag,FALSE);pack(brand,logo_widget(49),FALSE);pack(brand,words,TRUE);gtk_widget_set_margin_bottom(brand,12);pack(s,brand,FALSE);
+    GtkWidget *new=navrow(I_PLUS,"Nuevo chat",G_CALLBACK(fresh),NULL);cls(new,"new-chat");pack(s,new,FALSE);
+    GtkWidget *ch=navrow(I_CHAT,"Chats",G_CALLBACK(show_chat),NULL);cls(ch,"nav-selected");pack(s,ch,FALSE);
+    pack(s,navrow(I_BULB,"Explorar",G_CALLBACK(explore),NULL),FALSE);pack(s,navrow(I_CODE,"Herramientas",G_CALLBACK(tools_screen),NULL),FALSE);pack(s,navrow(I_GEAR,"Ajustes",G_CALLBACK(settings),NULL),FALSE);
+    GtkWidget *divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_widget_set_margin_top(divider,9);gtk_widget_set_margin_bottom(divider,6);pack(s,divider,FALSE);
+    GtkWidget *caption=label("CHATS RECIENTES","sidebar-caption");gtk_label_set_xalign(GTK_LABEL(caption),0);pack(s,caption,FALSE);
+    search_entry=gtk_search_entry_new();gtk_entry_set_placeholder_text(GTK_ENTRY(search_entry),"Buscar chats");gtk_entry_set_width_chars(GTK_ENTRY(search_entry),10);g_signal_connect(search_entry,"changed",G_CALLBACK(search_changed),NULL);pack(s,search_entry,FALSE);
+    GtkWidget *sc=gtk_scrolled_window_new(NULL,NULL);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);recent=box(GTK_ORIENTATION_VERTICAL,4);gtk_container_add(GTK_CONTAINER(sc),recent);pack(s,sc,TRUE);
+    pack(s,gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),FALSE);GtkWidget *foot=box(GTK_ORIENTATION_HORIZONTAL,8);pack(foot,glyph(I_LOCK,18),FALSE);side_state=label("Historial local","muted");gtk_label_set_xalign(GTK_LABEL(side_state),0);gtk_label_set_ellipsize(GTK_LABEL(side_state),PANGO_ELLIPSIZE_END);pack(foot,side_state,TRUE);pack(foot,iconbtn(I_GEAR,"Configuración",G_CALLBACK(settings),NULL),FALSE);pack(s,foot,FALSE);return s;
+}
+static void update_layout(void){
+    if(!win||!root||!shell)return;GtkAllocation a,inner;gtk_widget_get_allocation(win,&a);gtk_widget_get_allocation(shell,&inner);
+    wide_layout=a.width>=880;gboolean show=wide_layout&&!sidebar_hidden;
+    if(sidebar)gtk_widget_set_visible(sidebar,show);if(header_brand)gtk_widget_set_visible(header_brand,!show);
+    int width=MAX(360,a.width-(show?274:0)),margin=CLAMP((width-1160)/2,18,72);
+    if(width<550)margin=12;
+    if(gtk_widget_get_margin_start(root)!=margin){gtk_widget_set_margin_start(root,margin);gtk_widget_set_margin_end(root,margin);}
+    if(feature_grid)feature_layout(width>=900?4:2);
+    if(welcome_art)gtk_widget_set_size_request(welcome_art,-1,a.height<560?80:a.height<700?126:172);
+    if(hero_brand)gtk_widget_set_visible(hero_brand,a.height>=580);
+    if(hero_tag)gtk_widget_set_visible(hero_tag,a.height>=680);
+    if(hero_title){GtkStyleContext *c=gtk_widget_get_style_context(hero_title);if(width<700)gtk_style_context_add_class(c,"compact-hero");else gtk_style_context_remove_class(c,"compact-hero");}
+    for(Panel *q=active_panel;q;q=q->parent)panel_width(q,MAX(360,inner.width));
+}
+
+static void resize(GtkWidget *w,GtkAllocation *a,gpointer p){(void)w;(void)a;(void)p;update_layout();}
+static void closewin(GtkWidget *w,gpointer p){(void)w;(void)p;if(job)g_atomic_int_set(&job->cancel,1);gtk_main_quit();}
+static gboolean smokequit(gpointer p){
+    (void)p;const char *file=g_getenv("NEXO_SMOKE_SCREENSHOT");
+    if(file&&*file){GtkAllocation a;gtk_widget_get_allocation(win,&a);cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,a.width,a.height);cairo_t *cr=cairo_create(surface);gtk_widget_draw(win,cr);cairo_destroy(cr);cairo_status_t result=cairo_surface_write_to_png(surface,file);cairo_surface_destroy(surface);if(result!=CAIRO_STATUS_SUCCESS)g_printerr("Screenshot: %s\n",cairo_status_to_string(result));}
+    gtk_widget_destroy(win);return G_SOURCE_REMOVE;
+}
 static void assert_one_window(void){GList *all=gtk_window_list_toplevels();int visible=0;for(GList *x=all;x;x=x->next)if(gtk_widget_get_visible(GTK_WIDGET(x->data)))visible++;g_list_free(all);g_assert_cmpint(visible,==,1);}
 static gboolean test_back(gpointer p){(void)p;g_assert_nonnull(active_panel);assert_one_window();panel_finish(active_panel,0);return G_SOURCE_REMOVE;}
 static gboolean test_settings(gpointer p){
@@ -392,13 +499,14 @@ static gboolean test_settings(gpointer p){
     Panel *outer=active_panel;g_timeout_add(100,test_back,NULL);g_assert_false(confirm("Confirmación de prueba"));g_assert_true(active_panel==outer);
     panel_finish(outer,0);return G_SOURCE_REMOVE;
 }
+static gboolean check_compact(gpointer p){(void)p;g_assert_false(gtk_widget_get_visible(sidebar));g_assert_cmpint(feature_columns,==,2);return smokequit(NULL);}
 static gboolean ui_test(gpointer p){
     (void)p;assert_one_window();
     g_timeout_add(120,test_settings,NULL);settings(NULL,NULL);g_assert_null(active_panel);
     g_timeout_add(100,test_back,NULL);history(NULL,NULL);g_assert_null(active_panel);
     g_timeout_add(100,test_back,NULL);char *file=choose(GTK_FILE_CHOOSER_ACTION_OPEN,"Archivos",NULL);g_assert_null(file);g_assert_null(active_panel);
-    g_assert_true(gtk_stack_get_visible_child(GTK_STACK(shell))==root);
-    gtk_window_resize(GTK_WINDOW(win),420,480);g_timeout_add(300,smokequit,NULL);return G_SOURCE_REMOVE;
+    g_assert_true(gtk_stack_get_visible_child(GTK_STACK(shell))==main_area);
+    gtk_window_resize(GTK_WINDOW(win),420,480);g_timeout_add(400,check_compact,NULL);return G_SOURCE_REMOVE;
 }
 
 static void paths(const char *argv0){
@@ -425,21 +533,27 @@ static void paths(const char *argv0){
 static int selftest(void){Keys k={0};g_assert_true(keys_parse("Gemini\r\nAPI:abcdefghijk\r\nCloudflare\nAPI: abcdefghijk\nID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",&k));g_assert_cmpstr(k.gemini,==,"abcdefghijk");g_assert_false(keys_parse("Gemini\nAPI:abc",&k));keys_clear(&k);g_assert_false(model_valid("../x"));Job *j=job_new();const char *s="data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hola\"}]},\"finishReason\":\"STOP\"}]}\r\n\r\n";job_feed(j,s,17);job_feed(j,s+17,strlen(s)-17);g_assert_cmpstr(j->text->str,==,"Hola");g_assert_true(j->finished);job_free(j);return 0;}
 int main(int argc,char **argv){
     if(argc>1&&!strcmp(argv[1],"--self-test"))return selftest();gboolean smoke=argc>1&&!strcmp(argv[1],"--smoke"),uitest=argc>1&&!strcmp(argv[1],"--ui-test");paths(argv[0]);curl_global_init(CURL_GLOBAL_DEFAULT);g_set_prgname("NexoAI");g_set_application_name("NexoAI");gtk_init(NULL,NULL);load();
-    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");GdkPixbuf *icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/logo.svg",64,64,TRUE,NULL);if(!icon)icon=gdk_pixbuf_new_from_resource("/com/nexo/desktop/nexo.ico",NULL);if(icon){gtk_window_set_default_icon(icon);gtk_window_set_icon(GTK_WINDOW(win),icon);g_object_unref(icon);}gtk_window_set_default_size(GTK_WINDOW(win),900,760);gtk_widget_set_size_request(win,360,400);g_signal_connect(win,"key-press-event",G_CALLBACK(escape_screen),NULL);g_signal_connect(win,"delete-event",G_CALLBACK(delete_window),NULL);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);
+    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");GdkPixbuf *icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/logo.svg",64,64,TRUE,NULL);if(!icon)icon=gdk_pixbuf_new_from_resource("/com/nexo/desktop/nexo.ico",NULL);if(icon){gtk_window_set_default_icon(icon);gtk_window_set_icon(GTK_WINDOW(win),icon);g_object_unref(icon);}gtk_window_set_default_size(GTK_WINDOW(win),1280,800);gtk_widget_set_size_request(win,360,400);g_signal_connect(win,"key-press-event",G_CALLBACK(escape_screen),NULL);g_signal_connect(win,"delete-event",G_CALLBACK(delete_window),NULL);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);
     css=gtk_css_provider_new();gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);appearance();
-    root=box(GTK_ORIENTATION_VERTICAL,8);cls(root,"root");gtk_widget_set_margin_top(root,10);gtk_widget_set_margin_bottom(root,10);gtk_widget_set_margin_start(root,14);gtk_widget_set_margin_end(root,14);shell=gtk_stack_new();gtk_stack_set_homogeneous(GTK_STACK(shell),FALSE);gtk_stack_set_transition_type(GTK_STACK(shell),GTK_STACK_TRANSITION_TYPE_NONE);gtk_container_add(GTK_CONTAINER(win),shell);gtk_stack_add_named(GTK_STACK(shell),root,"chat");g_signal_connect(win,"size-allocate",G_CALLBACK(resize),root);
-    GtkWidget *top=box(GTK_ORIENTATION_HORIZONTAL,9);cls(top,"topbar");
-    pack(top,iconbtn(I_MENU,"Historial",G_CALLBACK(history),NULL),FALSE);
-    GtkWidget *brand=box(GTK_ORIENTATION_VERTICAL,2),*brandline=box(GTK_ORIENTATION_HORIZONTAL,6),*name=label("NexoAI","brand"),*mark=gtk_image_new();GdkPixbuf *brand_icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/logo.svg",28,28,TRUE,NULL);if(brand_icon){gtk_image_set_from_pixbuf(GTK_IMAGE(mark),brand_icon);g_object_unref(brand_icon);}else gtk_image_set_from_icon_name(GTK_IMAGE(mark),"applications-internet",GTK_ICON_SIZE_BUTTON);pack(brandline,mark,FALSE);pack(brandline,name,FALSE);pack(brand,brandline,FALSE);
-    title=label("","muted");gtk_label_set_xalign(GTK_LABEL(title),0);gtk_label_set_ellipsize(GTK_LABEL(title),PANGO_ELLIPSIZE_END);pack(brand,title,FALSE);pack(top,brand,TRUE);
-    pack(top,iconbtn(I_PLUS,"Nuevo chat",G_CALLBACK(fresh),NULL),FALSE);pack(top,iconbtn(I_GEAR,"Configuración",G_CALLBACK(settings),NULL),FALSE);pack(root,top,FALSE);pack(root,gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),FALSE);
+    workspace=box(GTK_ORIENTATION_HORIZONTAL,0);cls(workspace,"workspace");gtk_container_add(GTK_CONTAINER(win),workspace);
+    sidebar=make_sidebar();pack(workspace,sidebar,FALSE);
+    shell=gtk_stack_new();gtk_stack_set_homogeneous(GTK_STACK(shell),FALSE);gtk_stack_set_transition_type(GTK_STACK(shell),GTK_STACK_TRANSITION_TYPE_NONE);pack(workspace,shell,TRUE);
+    root=box(GTK_ORIENTATION_VERTICAL,10);cls(root,"root");gtk_widget_set_margin_top(root,12);gtk_widget_set_margin_bottom(root,18);gtk_widget_set_margin_start(root,24);gtk_widget_set_margin_end(root,24);
+    /* Keep the background in a separate, pass-through drawing layer. */
+    main_area=gtk_overlay_new();gtk_container_add(GTK_CONTAINER(main_area),root);g_signal_connect(root,"draw",G_CALLBACK(backdrop),NULL);
+    gtk_stack_add_named(GTK_STACK(shell),main_area,"chat");g_signal_connect(win,"size-allocate",G_CALLBACK(resize),NULL);
+    GtkWidget *top=box(GTK_ORIENTATION_HORIZONTAL,9);cls(top,"desktop-topbar");pack(top,iconbtn(I_MENU,"Mostrar u ocultar historial",G_CALLBACK(toggle_sidebar),NULL),FALSE);
+    header_brand=box(GTK_ORIENTATION_HORIZONTAL,6);pack(header_brand,logo_widget(27),FALSE);pack(header_brand,label("NexoAI","brand"),FALSE);pack(top,header_brand,FALSE);
+    title=label("","conversation-title");gtk_label_set_xalign(GTK_LABEL(title),0);gtk_label_set_ellipsize(GTK_LABEL(title),PANGO_ELLIPSIZE_END);pack(top,title,TRUE);
+    GtkWidget *spacer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);gtk_widget_set_hexpand(spacer,TRUE);pack(top,spacer,TRUE);
+    GtkWidget *actions=box(GTK_ORIENTATION_HORIZONTAL,2);cls(actions,"top-actions");pack(actions,iconbtn(I_MENU,"Buscar conversaciones",G_CALLBACK(find_chat),NULL),FALSE);pack(actions,iconbtn(I_PLUS,"Nuevo chat",G_CALLBACK(fresh),NULL),FALSE);pack(actions,iconbtn(I_CODE,"Herramientas",G_CALLBACK(tools_screen),NULL),FALSE);pack(top,actions,FALSE);pack(top,iconbtn(I_GEAR,"Configuración",G_CALLBACK(settings),NULL),FALSE);pack(root,top,FALSE);
     GtkWidget *reading=gtk_overlay_new();scroll=gtk_scrolled_window_new(NULL,NULL);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);list=box(GTK_ORIENTATION_VERTICAL,18);gtk_container_set_border_width(GTK_CONTAINER(list),9);gtk_container_add(GTK_CONTAINER(scroll),list);gtk_container_add(GTK_CONTAINER(reading),scroll);jump=iconbtn(I_DOWN,"Ir al último mensaje",G_CALLBACK(jump_end),NULL);gtk_widget_set_halign(jump,GTK_ALIGN_CENTER);gtk_widget_set_valign(jump,GTK_ALIGN_END);gtk_widget_set_margin_bottom(jump,12);gtk_overlay_add_overlay(GTK_OVERLAY(reading),jump);pack(root,reading,TRUE);g_signal_connect(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)),"value-changed",G_CALLBACK(scroll_changed),NULL);
     GtkWidget *statusrow=box(GTK_ORIENTATION_HORIZONTAL,7);spinner=gtk_spinner_new();pack(statusrow,spinner,FALSE);status=label("","muted");gtk_label_set_ellipsize(GTK_LABEL(status),PANGO_ELLIPSIZE_END);pack(statusrow,status,TRUE);pack(root,statusrow,FALSE);
     GtkWidget *composer=box(GTK_ORIENTATION_VERTICAL,5);cls(composer,"composer");attached=btn("","Quitar adjuntos",G_CALLBACK(clearfiles),NULL);cls(attached,"attachment");gtk_widget_set_halign(attached,GTK_ALIGN_START);pack(composer,attached,FALSE);
-    GtkWidget *row=box(GTK_ORIENTATION_HORIZONTAL,6);pack(row,iconbtn(I_PLUS,"Adjuntar",G_CALLBACK(attach),NULL),FALSE);
-    GtkWidget *edit_overlay=gtk_overlay_new();editor=gtk_scrolled_window_new(NULL,NULL);gtk_widget_set_size_request(editor,-1,48);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(editor),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);input=gtk_text_view_new();cls(input,"editor");gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(input),GTK_WRAP_WORD_CHAR);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(input),8);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(input),8);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(input),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(input),8);gtk_widget_set_tooltip_text(input,"Escribí tu mensaje. Shift+Enter para otra línea.");atk_object_set_name(gtk_widget_get_accessible(input),"Mensaje");g_signal_connect(input,"key-press-event",G_CALLBACK(enter),NULL);gtk_container_add(GTK_CONTAINER(editor),input);gtk_container_add(GTK_CONTAINER(edit_overlay),editor);
+    GtkWidget *row=box(GTK_ORIENTATION_HORIZONTAL,6);pack(row,iconbtn(I_ATTACH,"Adjuntar",G_CALLBACK(attach),NULL),FALSE);
+    GtkWidget *edit_overlay=gtk_overlay_new();editor=gtk_scrolled_window_new(NULL,NULL);gtk_widget_set_size_request(editor,-1,54);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(editor),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);input=gtk_text_view_new();cls(input,"editor");gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(input),GTK_WRAP_WORD_CHAR);gtk_text_view_set_left_margin(GTK_TEXT_VIEW(input),8);gtk_text_view_set_right_margin(GTK_TEXT_VIEW(input),8);gtk_text_view_set_top_margin(GTK_TEXT_VIEW(input),12);gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(input),8);gtk_widget_set_tooltip_text(input,"Escribí tu mensaje. Shift+Enter para otra línea.");atk_object_set_name(gtk_widget_get_accessible(input),"Mensaje");g_signal_connect(input,"key-press-event",G_CALLBACK(enter),NULL);gtk_container_add(GTK_CONTAINER(editor),input);gtk_container_add(GTK_CONTAINER(edit_overlay),editor);
     placeholder=label("Preguntame lo que quieras…","placeholder");gtk_widget_set_halign(placeholder,GTK_ALIGN_START);gtk_widget_set_valign(placeholder,GTK_ALIGN_START);gtk_widget_set_margin_start(placeholder,8);gtk_widget_set_margin_top(placeholder,12);gtk_overlay_add_overlay(GTK_OVERLAY(edit_overlay),placeholder);gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(edit_overlay),placeholder,TRUE);g_signal_connect(gtk_text_view_get_buffer(GTK_TEXT_VIEW(input)),"changed",G_CALLBACK(input_changed),NULL);pack(row,edit_overlay,TRUE);
     send_button=iconbtn(I_SEND,"Enviar",G_CALLBACK(submit),NULL);cls(send_button,"send");pack(row,send_button,FALSE);pack(composer,row,FALSE);pack(root,composer,FALSE);
-    if(!chat)fresh(NULL,NULL);gtk_widget_show_all(win);gtk_stack_set_visible_child(GTK_STACK(shell),root);gtk_widget_hide(spinner);gtk_widget_hide(jump);input_changed(gtk_text_view_get_buffer(GTK_TEXT_VIEW(input)),NULL);attach_status();render();note("Configurá tus claves API en ⚙");if(smoke)g_timeout_add(1200,smokequit,NULL);if(uitest)g_timeout_add(300,ui_test,NULL);gtk_main();
+    if(!chat)fresh(NULL,NULL);gtk_widget_show_all(win);gtk_stack_set_visible_child(GTK_STACK(shell),main_area);update_layout();gtk_widget_hide(spinner);gtk_widget_hide(jump);input_changed(gtk_text_view_get_buffer(GTK_TEXT_VIEW(input)),NULL);attach_status();render();note("Configurá tus claves API en ⚙");if(smoke)g_timeout_add(1200,smokequit,NULL);if(uitest)g_timeout_add(300,ui_test,NULL);gtk_main();
     if(timer)g_source_remove(timer);if(worker)g_thread_join(worker);job_free(job);keys_clear(&keys);json_decref(chats);json_decref(files);curl_global_cleanup();g_free(dir);g_free(ca);return 0;
 }

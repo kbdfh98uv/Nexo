@@ -10,8 +10,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libcurl4-openssl-dev libjansson-dev xvfb xauth
       - run: make -C desktop
       - run: desktop/build/Nexo --self-test
-      - run: NEXO_SMOKE_SCREENSHOT="$PWD/Nexo-desktop.png" xvfb-run -a desktop/build/Nexo --smoke
-      - run: NEXO_SMOKE_SCREENSHOT="$PWD/Nexo-compact.png" xvfb-run -a desktop/build/Nexo --ui-test
+      - run: NEXO_SMOKE_SCREENSHOT="$PWD/Nexo-desktop.png" xvfb-run -a -s "-screen 0 1600x1000x24" desktop/build/Nexo --smoke
+      - run: NEXO_SMOKE_SCREENSHOT="$PWD/Nexo-compact.png" xvfb-run -a -s "-screen 0 1600x1000x24" desktop/build/Nexo --ui-test
       - uses: actions/upload-artifact@v4
         with:
           name: Nexo-Desktop-Preview

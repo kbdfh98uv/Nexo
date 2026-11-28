@@ -69,3 +69,48 @@ box.screen notebook tab label {font-size:11px}
 box.topbar {padding:2px 0 4px}
 box.composer {padding:6px}
 button.tile {padding:10px 12px}
+
+/* Desktop-first workspace, based on the supplied reference. */
+box.workspace {background-color:@bg}
+box.desktop-sidebar {background-color:shade(@bg,.87);border-right:1px solid @border;padding:19px 16px 12px}
+box.desktop-sidebar scrolledwindow,box.desktop-sidebar viewport {background-color:transparent}
+label.sidebar-brand {font-size:30px;font-weight:700}
+label.sidebar-tag {font-size:12px;color:@muted}
+label.sidebar-caption {font-size:11px;font-weight:600;color:@muted}
+button.nav-row {background-color:transparent;border:1px solid transparent;border-radius:10px;padding:8px 10px;min-height:25px}
+button.nav-row:hover {background-color:@soft;border-color:transparent}
+button.nav-selected,button.current-chat {background-color:@bubble;color:@accent}
+button.new-chat {background-image:linear-gradient(to right,#42e879,#8bffc4);color:#092016;border:0;border-radius:16px;font-weight:700;padding:12px 12px}
+button.new-chat drawingarea,button.new-chat label {color:#092016}
+button.recent-chat {padding:8px 7px;font-size:13px;min-height:22px}
+box.desktop-sidebar entry {background-color:@bg;border-color:@border;font-size:12px}
+box.desktop-topbar {padding:3px 0 9px}
+box.top-actions {background-color:@panel;border:1px solid @border;border-radius:14px;padding:2px}
+box.top-actions button.icon-button {min-width:36px;min-height:36px}
+label.conversation-title {font-size:15px;font-weight:600;color:@muted}
+box.root,box.root scrolledwindow,box.root viewport {background-color:transparent}
+label.hero-brand {font-size:45px;font-weight:700}
+label.hero-tag {font-size:11px;color:@muted}
+label.desktop-hero {font-size:38px;font-weight:700}
+label.compact-hero {font-size:27px}
+button.feature {background-image:linear-gradient(to bottom right,@panel,shade(@panel,.80));border:1px solid @border;border-radius:20px;min-height:130px;padding:14px 16px}
+button.feature label.tile-title {font-size:18px;font-weight:700}
+button.feature label.muted {font-size:13px}
+button.feature box.icon-chip {padding:10px;border-radius:12px}
+button.feature-green {border-color:#37866a;background-image:linear-gradient(to bottom right,@panel,alpha(#2dc778,.17))}
+button.feature-purple {border-color:#72628d;background-image:linear-gradient(to bottom right,@panel,alpha(#9066d8,.16))}
+button.feature-blue {border-color:#397f94;background-image:linear-gradient(to bottom right,@panel,alpha(#30afdf,.15))}
+button.feature-gold {border-color:#807347;background-image:linear-gradient(to bottom right,@panel,alpha(#d0ab43,.13))}
+button.feature-green box.icon-chip {background-color:alpha(#31da7e,.18)}
+button.feature-purple box.icon-chip {background-color:alpha(#a978f5,.20)}
+button.feature-blue box.icon-chip {background-color:alpha(#31b9ed,.20)}
+button.feature-gold box.icon-chip {background-color:alpha(#e6ba52,.20)}
+button.feature-green drawingarea {color:#79f5ab}
+button.feature-purple drawingarea {color:#d4adff}
+button.feature-blue drawingarea {color:#80dff7}
+button.feature-gold drawingarea {color:#f3d76f}
+button.feature:hover {border-color:@accent}
+box.composer {background-image:linear-gradient(to right,@panel,shade(@panel,.92));border:1px solid alpha(@accent,.55);border-radius:24px;padding:9px 10px}
+button.send {background-image:linear-gradient(to bottom right,#95ffc8,#36dc79);color:#092016;min-width:48px;min-height:48px}
+button.send drawingarea {color:#092016}
+label.placeholder {font-size:16px}
