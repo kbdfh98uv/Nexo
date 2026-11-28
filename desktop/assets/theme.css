@@ -53,3 +53,19 @@ menu {background-color:@panel;color:@ink;border:1px solid @border;border-radius:
 menuitem {padding:8px 12px;color:@ink}
 menuitem:hover {background-color:@bubble}
 spinner {color:@accent}
+
+/* Single-window navigation */
+box.screen {background-color:@bg}
+label.screen-title {font-size:22px;font-weight:700}
+button.list-row {background-color:@panel;border:1px solid @border;border-radius:13px;padding:11px 13px;min-height:26px}
+button.list-row.selected {background-color:@bubble;border-color:@accent}
+button.list-row:hover {background-color:@soft;border-color:@accent}
+button.selector {background-color:@panel;border:1px solid @border;border-radius:12px;min-height:32px;padding:8px 12px}
+button.selector:hover {border-color:@accent}
+button.selector label {color:@ink}
+box.screen notebook header {padding:0}
+box.screen notebook tab {padding:8px 5px;margin:2px}
+box.screen notebook tab label {font-size:11px}
+box.topbar {padding:2px 0 4px}
+box.composer {padding:6px}
+button.tile {padding:10px 12px}

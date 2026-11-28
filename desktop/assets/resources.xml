@@ -1,1 +1,1 @@
-<gresources><gresource prefix="/com/nexo/desktop"><file>theme.css</file><file>welcome.svg</file></gresource></gresources>
+<gresources><gresource prefix="/com/nexo/desktop"><file>theme.css</file><file>welcome.svg</file><file>logo.svg</file><file>nexo.ico</file></gresource></gresources>
