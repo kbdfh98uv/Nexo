@@ -66,3 +66,17 @@ La bienvenida incluye una ilustración vectorial original dibujada con Canvas y 
 ## Navegación compacta (5.2)
 
 Título integrado en el encabezado, estados de finalización ocultos, progreso y errores visibles. Historial con favoritos, hoy, ayer, últimos 7 días y anteriores; las conversaciones sin fecha previa quedan en Anteriores. Pulsación prolongada para administrarlas. Diálogos de hasta 600 dp y tarjetas de imagen redondeadas. Sin nuevas dependencias.
+
+
+## Windows, Linux y HTML (edición experimental)
+
+Windows y Linux tienen cliente de escritorio **compilado en C**, con GTK 3, Cairo, libcurl y Jansson. No usan navegador, servidor local, Electron, WebView, Python ni Node en ejecución. Los assets CSS y SVG se compilan como GResource; la bienvenida también se dibuja con Cairo. La paleta y estructura reproducen el diseño verde de Android.
+
+En Actions → **Compilar Nexo multiplataforma nativo** se generan:
+- Nexo-Windows-x64: extraé toda la carpeta, ejecutá Nexo.exe. Incluye DLL y recursos de GTK.
+- Nexo-Linux-x64: extraé el tar.gz y ejecutá ./Nexo. Incluye GTK 3, libcurl, Jansson y dependencias enlazadas; requiere glibc compatible con Ubuntu 22.04 y una sesión gráfica. No requiere instalar Nexo.
+- Nexo-HTML: abrí index.html en un navegador moderno. Edición separada; las llamadas directas a las API dependen de CORS.
+
+Compilación de escritorio: make -C desktop, make -C desktop test. Dependencias de desarrollo: compilador C, pkg-config, GTK 3, libcurl, Jansson y glib-compile-resources. En Windows, MSYS2 UCRT64. CI prueba el núcleo y el arranque gráfico. No se prueban credenciales reales. La versión Android queda intacta.
+
+Para detalles y diferencias funcionales, ver [desktop/PORTABLE.md](desktop/PORTABLE.md). La edición HTML conserva claves en memoria y solo persiste el historial textual.
