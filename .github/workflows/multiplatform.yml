@@ -10,7 +10,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libcurl4-openssl-dev libjansson-dev xvfb xauth
       - run: make -C desktop
       - run: desktop/build/Nexo --self-test
-      - run: xvfb-run -a desktop/build/Nexo --smoke
+      - run: NEXO_SMOKE_SCREENSHOT="$PWD/Nexo-desktop.png" xvfb-run -a desktop/build/Nexo --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexo-Desktop-Preview
+          path: Nexo-desktop.png
+          if-no-files-found: error
       - run: bash desktop/package-linux.sh
       - run: xvfb-run -a dist/Nexo-Linux-x64/Nexo --smoke
       - run: rm -rf dist/Nexo-Linux-x64/bin/data
