@@ -114,3 +114,6 @@ box.composer {background-image:linear-gradient(to right,@panel,shade(@panel,.92)
 button.send {background-image:linear-gradient(to bottom right,#95ffc8,#36dc79);color:#092016;min-width:48px;min-height:48px}
 button.send drawingarea {color:#092016}
 label.placeholder {font-size:16px}
+
+/* Keep the desktop header and compact layouts accessible at small widths. */
+box.top-actions button.icon-button {min-width:34px;min-height:34px}

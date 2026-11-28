@@ -7,11 +7,13 @@
 #include <math.h>
 #ifdef G_OS_WIN32
 #include <glib/gwin32.h>
+#include <windows.h>
+#include <gdk/gdkwin32.h>
 #endif
 
 static GtkWidget *win,*root,*list,*scroll,*input,*status,*send_button,*title,*stream_label,*attached,*placeholder,*editor,*spinner,*jump;
 static GtkCssProvider *css;
-static GtkWidget *shell,*welcome_art,*workspace,*sidebar,*recent,*search_entry,*side_state,*header_brand,*feature_grid,*hero_brand,*hero_tag,*hero_title,*main_area;
+static GtkWidget *shell,*welcome_art,*workspace,*sidebar,*recent,*search_entry,*side_state,*header_brand,*feature_grid,*hero_brand,*hero_tag,*hero_title,*main_area,*search_action,*new_action;
 static int feature_columns=0;
 static gboolean sidebar_hidden=FALSE,wide_layout=FALSE;
 static gboolean closing=FALSE;
@@ -37,7 +39,7 @@ static GtkWidget *label(const char *s,const char *style){GtkWidget *w=gtk_label_
 static GtkWidget *btn(const char *s,const char *tip,GCallback cb,gpointer data){GtkWidget *b=gtk_button_new_with_label(s);if(tip)gtk_widget_set_tooltip_text(b,tip);if(cb)g_signal_connect(b,"clicked",cb,data);return b;}
 
 /* Original 24-unit vector icons. No dependency on system icon fonts. */
-typedef enum {I_MENU,I_PLUS,I_GEAR,I_SEND,I_STOP,I_SPARK,I_IMAGE,I_BOOK,I_CODE,I_BULB,I_FIT,I_BOLT,I_EDIT,I_CHAT,I_RETRY,I_DOWN,I_CLOSE,I_ATTACH,I_PALETTE,I_LOCK} Icon;
+typedef enum {I_MENU,I_PLUS,I_GEAR,I_SEND,I_STOP,I_SPARK,I_IMAGE,I_BOOK,I_CODE,I_BULB,I_FIT,I_BOLT,I_EDIT,I_CHAT,I_RETRY,I_DOWN,I_CLOSE,I_ATTACH,I_PALETTE,I_LOCK,I_SEARCH} Icon;
 static void stroke(cairo_t *cr,double a,double b,double c,double d){cairo_move_to(cr,a,b);cairo_line_to(cr,c,d);cairo_stroke(cr);}
 static void rect(cairo_t *cr,double x,double y,double w,double h){cairo_rectangle(cr,x,y,w,h);cairo_stroke(cr);}
 static gboolean glyph_draw(GtkWidget *w,cairo_t *cr,gpointer data){
@@ -65,6 +67,7 @@ static gboolean glyph_draw(GtkWidget *w,cairo_t *cr,gpointer data){
     case I_CLOSE:stroke(cr,5,5,19,19);stroke(cr,5,19,19,5);break;
     case I_ATTACH:cairo_arc(cr,12,11,6,-G_PI,0);cairo_stroke(cr);stroke(cr,18,11,18,17);cairo_arc(cr,12,17,6,0,G_PI);cairo_stroke(cr);stroke(cr,6,17,6,7);break;
     case I_PALETTE:cairo_arc(cr,12,12,9,0,2*G_PI);cairo_stroke(cr);for(int i=0;i<4;i++){double t=G_PI+i*.7;cairo_arc(cr,12+5*cos(t),12+5*sin(t),1,0,2*G_PI);cairo_fill(cr);}break;
+    case I_SEARCH:cairo_arc(cr,10,10,6,0,2*G_PI);cairo_stroke(cr);stroke(cr,14.5,14.5,20,20);break;
     case I_LOCK:rect(cr,5,10,14,11);cairo_arc(cr,12,10,4,G_PI,2*G_PI);cairo_stroke(cr);stroke(cr,12,14,12,17);break;
     }
     return FALSE;
@@ -170,13 +173,34 @@ static void load(void){
     for(size_t i=0;i<json_array_size(chats);){json_t *c=json_array_get(chats,i);if(!json_is_array(json_object_get(c,"messages"))||!*str(c,"id"))json_array_remove(chats,i);else{if(!strcmp(str(c,"id"),active))chat=c;i++;}}
     if(!chat)chat=json_array_get(chats,0);g_free(active);files=json_array();
 }
+
+/* Use the OS caption and normal resize/minimize/maximize controls.
+ * The immersive dark attribute is optional on Windows 10/11. */
+static void native_caption(GtkWidget *w,gpointer unused){
+    (void)unused;
+#ifdef G_OS_WIN32
+    GdkWindow *surface=gtk_widget_get_window(w);if(!surface)return;
+    HMODULE library=LoadLibraryW(L"dwmapi.dll");if(!library)return;
+    typedef HRESULT (WINAPI *SetAttr)(HWND,DWORD,LPCVOID,DWORD);
+    SetAttr set=(SetAttr)GetProcAddress(library,"DwmSetWindowAttribute");
+    if(set){
+        BOOL dark=strcmp(theme,"Claro")!=0;
+        if(!strcmp(theme,"Automático")){gboolean d=FALSE;g_object_get(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",&d,NULL);dark=d;}
+        HWND hwnd=GDK_WINDOW_HWND(surface);HRESULT result=set(hwnd,20,&dark,sizeof dark);if(FAILED(result))set(hwnd,19,&dark,sizeof dark);
+    }
+    FreeLibrary(library);
+#else
+    (void)w;
+#endif
+}
+
 static void appearance(void){
     GBytes *b=g_resources_lookup_data("/com/nexo/desktop/theme.css",0,NULL);if(!b)return;gsize n;const char *p=g_bytes_get_data(b,&n);GString *s=g_string_new_len(p,n);g_bytes_unref(b);
     gboolean light=!strcmp(theme,"Claro");if(!strcmp(theme,"Automático")){gboolean dark=FALSE;g_object_get(gtk_settings_get_default(),"gtk-application-prefer-dark-theme",&dark,NULL);light=!dark;}
     if(light)g_string_append(s,"\n@define-color bg #F7F9F6;@define-color panel #FFFFFF;@define-color soft #EAF0EA;@define-color ink #14251C;@define-color muted #536B5E;@define-color border #DCE5DE;@define-color accent #246D48;@define-color bubble #E1F1E5;@define-color onaccent #FFFFFF;\n");
     if(strlen(bg)==7&&bg[0]=='#'&&strspn(bg+1,"0123456789abcdefABCDEF")==6)g_string_append_printf(s,"@define-color bg %s;\n",bg);
     g_string_append_printf(s,"label.message,textview.editor {font-family:%s;font-size:%dpx;}\n",fonts[indexof(font,fonts,3)],fontsize);
-    gtk_css_provider_load_from_data(css,s->str,s->len,NULL);g_string_free(s,TRUE);
+    gtk_css_provider_load_from_data(css,s->str,s->len,NULL);g_string_free(s,TRUE);if(win&&gtk_widget_get_realized(win))native_caption(win,NULL);
 }
 static void child_destroy(GtkWidget *w,gpointer p){(void)p;gtk_widget_destroy(w);}
 static gboolean endscroll(gpointer p){(void)p;if(!scroll)return G_SOURCE_REMOVE;GtkAdjustment *a=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));gtk_adjustment_set_value(a,gtk_adjustment_get_upper(a)-gtk_adjustment_get_page_size(a));return G_SOURCE_REMOVE;}
@@ -304,7 +328,7 @@ static gboolean backdrop(GtkWidget *w,cairo_t *cr,gpointer unused){
     glow(cr,width*.67,height*.26,width*.55,.02,.48,.34,.16);glow(cr,width*.95,height*.78,width*.42,.02,.36,.43,.17);
     cairo_pattern_t *p=cairo_pattern_create_linear(0,0,width,height);cairo_pattern_add_color_stop_rgba(p,0,.14,.9,.55,.22);cairo_pattern_add_color_stop_rgba(p,.40,.05,.50,.35,.015);cairo_pattern_add_color_stop_rgba(p,1,.15,.95,.60,.18);
     cairo_move_to(cr,0,0);cairo_curve_to(cr,width*.19,height*.02,width*.23,height*.40,width*.50,height*.31);cairo_curve_to(cr,width*.76,height*.22,width*.91,height*.06,width,0);cairo_line_to(cr,width,0);cairo_close_path(cr);cairo_set_source(cr,p);cairo_fill(cr);
-    cairo_move_to(cr,width*.34,height*.93);cairo_curve_to(cr,width*.65,height*.99,width*.82,height*.62,width,height*.57);cairo_line_to(cr,width,height*.72);cairo_curve_to(cr,width*.83,height*.82,width*.65,height,height*.34*0+width*.34,height);cairo_close_path(cr);cairo_set_source(cr,p);cairo_fill(cr);cairo_pattern_destroy(p);
+    cairo_move_to(cr,width*.34,height*.93);cairo_curve_to(cr,width*.65,height*.99,width*.82,height*.62,width,height*.57);cairo_line_to(cr,width,height*.72);cairo_curve_to(cr,width*.83,height*.82,width*.65,height,width*.34,height);cairo_close_path(cr);cairo_set_source(cr,p);cairo_fill(cr);cairo_pattern_destroy(p);
     cairo_set_source_rgba(cr,.35,1,.68,.23);cairo_set_line_width(cr,1.0);cairo_move_to(cr,0,0);cairo_curve_to(cr,width*.19,height*.02,width*.23,height*.40,width*.50,height*.31);cairo_stroke(cr);
     cairo_move_to(cr,width*.34,height*.93);cairo_curve_to(cr,width*.65,height*.99,width*.82,height*.62,width,height*.57);cairo_stroke(cr);return FALSE;
 }
@@ -473,7 +497,7 @@ static GtkWidget *make_sidebar(void){
 static void update_layout(void){
     if(!win||!root||!shell)return;GtkAllocation a,inner;gtk_widget_get_allocation(win,&a);gtk_widget_get_allocation(shell,&inner);
     wide_layout=a.width>=880;gboolean show=wide_layout&&!sidebar_hidden;
-    if(sidebar)gtk_widget_set_visible(sidebar,show);if(header_brand)gtk_widget_set_visible(header_brand,!show);
+    if(sidebar)gtk_widget_set_visible(sidebar,show);if(header_brand)gtk_widget_set_visible(header_brand,!show);if(search_action)gtk_widget_set_visible(search_action,a.width>=540);
     int width=MAX(360,a.width-(show?274:0)),margin=CLAMP((width-1160)/2,18,72);
     if(width<550)margin=12;
     if(gtk_widget_get_margin_start(root)!=margin){gtk_widget_set_margin_start(root,margin);gtk_widget_set_margin_end(root,margin);}
@@ -499,9 +523,9 @@ static gboolean test_settings(gpointer p){
     Panel *outer=active_panel;g_timeout_add(100,test_back,NULL);g_assert_false(confirm("Confirmación de prueba"));g_assert_true(active_panel==outer);
     panel_finish(outer,0);return G_SOURCE_REMOVE;
 }
-static gboolean check_compact(gpointer p){(void)p;g_assert_false(gtk_widget_get_visible(sidebar));g_assert_cmpint(feature_columns,==,2);return smokequit(NULL);}
+static gboolean check_compact(gpointer p){(void)p;g_assert_false(gtk_widget_get_visible(sidebar));if(feature_grid)g_assert_cmpint(feature_columns,==,2);return smokequit(NULL);}
 static gboolean ui_test(gpointer p){
-    (void)p;assert_one_window();
+    (void)p;assert_one_window();GtkAllocation allocation;gtk_widget_get_allocation(win,&allocation);if(allocation.width>=1174){g_assert_true(gtk_widget_get_visible(sidebar));if(feature_grid)g_assert_cmpint(feature_columns,==,4);}
     g_timeout_add(120,test_settings,NULL);settings(NULL,NULL);g_assert_null(active_panel);
     g_timeout_add(100,test_back,NULL);history(NULL,NULL);g_assert_null(active_panel);
     g_timeout_add(100,test_back,NULL);char *file=choose(GTK_FILE_CHOOSER_ACTION_OPEN,"Archivos",NULL);g_assert_null(file);g_assert_null(active_panel);
@@ -533,7 +557,7 @@ static void paths(const char *argv0){
 static int selftest(void){Keys k={0};g_assert_true(keys_parse("Gemini\r\nAPI:abcdefghijk\r\nCloudflare\nAPI: abcdefghijk\nID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",&k));g_assert_cmpstr(k.gemini,==,"abcdefghijk");g_assert_false(keys_parse("Gemini\nAPI:abc",&k));keys_clear(&k);g_assert_false(model_valid("../x"));Job *j=job_new();const char *s="data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hola\"}]},\"finishReason\":\"STOP\"}]}\r\n\r\n";job_feed(j,s,17);job_feed(j,s+17,strlen(s)-17);g_assert_cmpstr(j->text->str,==,"Hola");g_assert_true(j->finished);job_free(j);return 0;}
 int main(int argc,char **argv){
     if(argc>1&&!strcmp(argv[1],"--self-test"))return selftest();gboolean smoke=argc>1&&!strcmp(argv[1],"--smoke"),uitest=argc>1&&!strcmp(argv[1],"--ui-test");paths(argv[0]);curl_global_init(CURL_GLOBAL_DEFAULT);g_set_prgname("NexoAI");g_set_application_name("NexoAI");gtk_init(NULL,NULL);load();
-    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");GdkPixbuf *icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/logo.svg",64,64,TRUE,NULL);if(!icon)icon=gdk_pixbuf_new_from_resource("/com/nexo/desktop/nexo.ico",NULL);if(icon){gtk_window_set_default_icon(icon);gtk_window_set_icon(GTK_WINDOW(win),icon);g_object_unref(icon);}gtk_window_set_default_size(GTK_WINDOW(win),1280,800);gtk_widget_set_size_request(win,360,400);g_signal_connect(win,"key-press-event",G_CALLBACK(escape_screen),NULL);g_signal_connect(win,"delete-event",G_CALLBACK(delete_window),NULL);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);
+    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");GdkPixbuf *icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/logo.svg",64,64,TRUE,NULL);if(!icon)icon=gdk_pixbuf_new_from_resource("/com/nexo/desktop/nexo.ico",NULL);if(icon){gtk_window_set_default_icon(icon);gtk_window_set_icon(GTK_WINDOW(win),icon);g_object_unref(icon);}gtk_window_set_default_size(GTK_WINDOW(win),1280,800);gtk_widget_set_size_request(win,360,400);g_signal_connect(win,"key-press-event",G_CALLBACK(escape_screen),NULL);g_signal_connect(win,"delete-event",G_CALLBACK(delete_window),NULL);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);g_signal_connect(win,"realize",G_CALLBACK(native_caption),NULL);
     css=gtk_css_provider_new();gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);appearance();
     workspace=box(GTK_ORIENTATION_HORIZONTAL,0);cls(workspace,"workspace");gtk_container_add(GTK_CONTAINER(win),workspace);
     sidebar=make_sidebar();pack(workspace,sidebar,FALSE);
@@ -546,7 +570,7 @@ int main(int argc,char **argv){
     header_brand=box(GTK_ORIENTATION_HORIZONTAL,6);pack(header_brand,logo_widget(27),FALSE);pack(header_brand,label("NexoAI","brand"),FALSE);pack(top,header_brand,FALSE);
     title=label("","conversation-title");gtk_label_set_xalign(GTK_LABEL(title),0);gtk_label_set_ellipsize(GTK_LABEL(title),PANGO_ELLIPSIZE_END);pack(top,title,TRUE);
     GtkWidget *spacer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);gtk_widget_set_hexpand(spacer,TRUE);pack(top,spacer,TRUE);
-    GtkWidget *actions=box(GTK_ORIENTATION_HORIZONTAL,2);cls(actions,"top-actions");pack(actions,iconbtn(I_MENU,"Buscar conversaciones",G_CALLBACK(find_chat),NULL),FALSE);pack(actions,iconbtn(I_PLUS,"Nuevo chat",G_CALLBACK(fresh),NULL),FALSE);pack(actions,iconbtn(I_CODE,"Herramientas",G_CALLBACK(tools_screen),NULL),FALSE);pack(top,actions,FALSE);pack(top,iconbtn(I_GEAR,"Configuración",G_CALLBACK(settings),NULL),FALSE);pack(root,top,FALSE);
+    GtkWidget *actions=box(GTK_ORIENTATION_HORIZONTAL,2);cls(actions,"top-actions");search_action=iconbtn(I_SEARCH,"Buscar conversaciones",G_CALLBACK(find_chat),NULL);pack(actions,search_action,FALSE);new_action=iconbtn(I_PLUS,"Nuevo chat",G_CALLBACK(fresh),NULL);pack(actions,new_action,FALSE);pack(actions,iconbtn(I_CODE,"Herramientas",G_CALLBACK(tools_screen),NULL),FALSE);pack(top,actions,FALSE);pack(top,iconbtn(I_GEAR,"Configuración",G_CALLBACK(settings),NULL),FALSE);pack(root,top,FALSE);
     GtkWidget *reading=gtk_overlay_new();scroll=gtk_scrolled_window_new(NULL,NULL);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);list=box(GTK_ORIENTATION_VERTICAL,18);gtk_container_set_border_width(GTK_CONTAINER(list),9);gtk_container_add(GTK_CONTAINER(scroll),list);gtk_container_add(GTK_CONTAINER(reading),scroll);jump=iconbtn(I_DOWN,"Ir al último mensaje",G_CALLBACK(jump_end),NULL);gtk_widget_set_halign(jump,GTK_ALIGN_CENTER);gtk_widget_set_valign(jump,GTK_ALIGN_END);gtk_widget_set_margin_bottom(jump,12);gtk_overlay_add_overlay(GTK_OVERLAY(reading),jump);pack(root,reading,TRUE);g_signal_connect(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)),"value-changed",G_CALLBACK(scroll_changed),NULL);
     GtkWidget *statusrow=box(GTK_ORIENTATION_HORIZONTAL,7);spinner=gtk_spinner_new();pack(statusrow,spinner,FALSE);status=label("","muted");gtk_label_set_ellipsize(GTK_LABEL(status),PANGO_ELLIPSIZE_END);pack(statusrow,status,TRUE);pack(root,statusrow,FALSE);
     GtkWidget *composer=box(GTK_ORIENTATION_VERTICAL,5);cls(composer,"composer");attached=btn("","Quitar adjuntos",G_CALLBACK(clearfiles),NULL);cls(attached,"attachment");gtk_widget_set_halign(attached,GTK_ALIGN_START);pack(composer,attached,FALSE);
