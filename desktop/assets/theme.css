@@ -10,7 +10,7 @@
 window,dialog,notebook,viewport,scrolledwindow,box.root {background-color:@bg;color:@ink}
 label {color:@ink}
 label.muted {color:@muted;font-size:11pt}
-label.brand {font-size:19pt;font-weight:750}
+label.brand {font-size:19pt;font-weight:700}
 label.hero {font-size:25pt;font-weight:700}
 label.assistant {color:@accent;font-weight:700}
 button {background-image:none;background-color:@soft;color:@ink;border:1px solid transparent;border-radius:20px;box-shadow:none;text-shadow:none;padding:8px 12px}

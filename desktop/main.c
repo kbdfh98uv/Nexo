@@ -4,6 +4,9 @@
 #include <glib/gstdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef G_OS_WIN32
+#include <glib/gwin32.h>
+#endif
 
 static GtkWidget *win,*root,*list,*scroll,*input,*status,*send,*title,*stream_label,*attached;
 static GtkCssProvider *css;
@@ -81,7 +84,8 @@ static void rendertext(GtkWidget *p,const char *s){
 static GdkPixbuf *decode(const char *s,int max){gsize n;guchar *raw=g_base64_decode(s,&n);GdkPixbufLoader *l=gdk_pixbuf_loader_new();GdkPixbuf *p=NULL;if(n<24*1024*1024&&gdk_pixbuf_loader_write(l,raw,n,NULL)&&gdk_pixbuf_loader_close(l,NULL)){GdkPixbuf *v=gdk_pixbuf_loader_get_pixbuf(l);if(v){int w=gdk_pixbuf_get_width(v),h=gdk_pixbuf_get_height(v);double scale=MIN(1.,(double)max/MAX(w,h));p=gdk_pixbuf_scale_simple(v,MAX(1,(int)(w*scale)),MAX(1,(int)(h*scale)),GDK_INTERP_BILINEAR);}}g_object_unref(l);g_free(raw);return p;}
 static void saveimg(GtkWidget *w,gpointer m){(void)w;char *p=choose(GTK_FILE_CHOOSER_ACTION_SAVE,"Guardar imagen",!strcmp(str(m,"mime"),"image/png")?"nexo.png":!strcmp(str(m,"mime"),"image/webp")?"nexo.webp":"nexo.jpg");if(p){gsize n;guchar *raw=g_base64_decode(str(m,"image"),&n);if(!g_file_set_contents(p,(char*)raw,n,NULL))note("No se pudo guardar.");g_free(raw);g_free(p);}}
 static void render(void);
-static void edit(GtkWidget *w,gpointer m){(void)w;if(job)return;size_t i;json_t *v;json_array_foreach(msgs(),i,v){if(v==m){set_input(str(m,"text"));while(json_array_size(msgs())>i)json_array_remove(msgs(),i);save();render();break;}}}
+static gboolean confirm(const char *s);
+static void edit(GtkWidget *w,gpointer m){(void)w;if(job||!confirm("¿Editar y eliminar las respuestas posteriores?"))return;size_t i;json_t *v;json_array_foreach(msgs(),i,v){if(v==m){set_input(str(m,"text"));while(json_array_size(msgs())>i)json_array_remove(msgs(),i);save();render();break;}}}
 static gboolean context(GtkWidget *w,GdkEventButton *e,gpointer m){
     (void)w;if(e->button!=3)return FALSE;GtkWidget *menu=gtk_menu_new(),*cp=gtk_menu_item_new_with_label("Copiar mensaje");gtk_menu_shell_append(GTK_MENU_SHELL(menu),cp);g_signal_connect(cp,"activate",G_CALLBACK(copy),(gpointer)str(m,"text"));
     if(!job&&!strcmp(str(m,"role"),"user")){GtkWidget *ed=gtk_menu_item_new_with_label("Editar y quitar mensajes posteriores");gtk_menu_shell_append(GTK_MENU_SHELL(menu),ed);g_signal_connect(ed,"activate",G_CALLBACK(edit),m);}
@@ -152,7 +156,7 @@ static gboolean visual(const char *prompt,gboolean previous,const char *caption)
     }else{j->url=g_strdup_printf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent",imodel);json_t *parts=json_pack("[{s:s}]","text",prompt);json_array_foreach(refs,i,a)json_array_append_new(parts,json_pack("{s:O}","inlineData",a));j->payload=json_pack("{s:[{s:s,s:o}],s:{s:[s,s]}}","contents","role","user","parts",parts,"generationConfig","responseModalities","TEXT","IMAGE");}
     json_decref(refs);rep(&visual_prompt,prompt);rep(&visual_caption,caption);start(j);return TRUE;
 }
-static gboolean poll(gpointer p){(void)p;if(!job)return G_SOURCE_REMOVE;g_mutex_lock(&job->lock);char *s=g_strdup(job->text->str);g_mutex_unlock(&job->lock);if(stream_label)gtk_label_set_text(GTK_LABEL(stream_label),s);g_free(s);if(!g_atomic_int_get(&job->done))return G_SOURCE_CONTINUE;
+static gboolean poll(gpointer p){(void)p;if(!job)return G_SOURCE_REMOVE;g_mutex_lock(&job->lock);char *s=g_strdup(job->text->str);g_mutex_unlock(&job->lock);if(stream_label&&g_strcmp0(gtk_label_get_text(GTK_LABEL(stream_label)),s)){gtk_label_set_text(GTK_LABEL(stream_label),s);g_idle_add(endscroll,NULL);}g_free(s);if(!g_atomic_int_get(&job->done))return G_SOURCE_CONTINUE;
     g_thread_join(worker);worker=NULL;Job *j=job;job=NULL;timer=0;json_t *m=json_array_get(msgs(),json_array_size(msgs())-1);
     if(!j->error&&j->prompt){char *prompt=g_strdup(j->prompt),*caption=g_strdup(j->caption);gboolean previous=j->previous;json_object_set_new(m,"text",json_string(j->text->str));job_free(j);gboolean started=visual(prompt,previous,caption);g_free(prompt);g_free(caption);if(started)return G_SOURCE_REMOVE;if(!*str(m,"text"))json_array_remove(msgs(),json_array_size(msgs())-1);}
     else{if(j->image_data&&!j->error){json_object_set_new(m,"image",json_string(j->image_data));json_object_set_new(m,"mime",json_string(j->image_mime));char *t=g_strdup_printf("%s\nDescripción: %s",visual_caption&&*visual_caption?visual_caption:"Imagen generada.",visual_prompt?visual_prompt:"");json_object_set_new(m,"text",json_string(t));g_free(t);}else if(j->text->len)json_object_set_new(m,"text",json_string(j->text->str));else json_array_remove(msgs(),json_array_size(msgs())-1);note(j->error?j->error:"");job_free(j);}
@@ -179,7 +183,18 @@ static void paths(const char *argv0){
     char *exe=NULL;
 #ifdef G_OS_WIN32
     exe=g_win32_get_package_installation_directory_of_module(NULL);
-    if(exe){char *c=g_build_filename(exe,"certs","ca-bundle.crt",NULL);if(g_file_test(c,G_FILE_TEST_IS_REGULAR))ca=c;else g_free(c);}
+    if(exe){
+        char *c=g_build_filename(exe,"certs","ca-bundle.crt",NULL);if(g_file_test(c,G_FILE_TEST_IS_REGULAR))ca=c;else g_free(c);
+        char *share=g_build_filename(exe,"share",NULL);g_setenv("XDG_DATA_DIRS",share,TRUE);g_free(share);
+        char *loaders=g_build_filename(exe,"lib","gdk-pixbuf-2.0","2.10.0","loaders",NULL),*query=g_build_filename(exe,"gdk-pixbuf-query-loaders.exe",NULL);
+        if(g_file_test(loaders,G_FILE_TEST_IS_DIR)&&g_file_test(query,G_FILE_TEST_IS_REGULAR)){
+            g_setenv("GDK_PIXBUF_MODULEDIR",loaders,TRUE);
+            char *cache_dir=g_build_filename(exe,"data",NULL);g_mkdir_with_parents(cache_dir,0700);char *cache=g_build_filename(cache_dir,"loaders.cache",NULL),*out=NULL;
+            gchar *args[]={query,NULL};gint code=0;
+            if(g_spawn_sync(exe,args,NULL,0,NULL,NULL,&out,NULL,&code,NULL)&&code==0&&out&&g_file_set_contents(cache,out,-1,NULL))g_setenv("GDK_PIXBUF_MODULE_FILE",cache,TRUE);
+            g_free(cache);g_free(cache_dir);g_free(out);
+        }g_free(loaders);g_free(query);
+    }
 #else
     char *p=g_file_read_link("/proc/self/exe",NULL);if(!p)p=g_canonicalize_filename(argv0,NULL);exe=g_path_get_dirname(p);g_free(p);
 #endif
@@ -188,7 +203,7 @@ static void paths(const char *argv0){
 static int selftest(void){Keys k={0};g_assert_true(keys_parse("Gemini\r\nAPI:abcdefghijk\r\nCloudflare\nAPI: abcdefghijk\nID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",&k));g_assert_cmpstr(k.gemini,==,"abcdefghijk");g_assert_false(keys_parse("Gemini\nAPI:abc",&k));keys_clear(&k);g_assert_false(model_valid("../x"));Job *j=job_new();const char *s="data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hola\"}]},\"finishReason\":\"STOP\"}]}\r\n\r\n";job_feed(j,s,17);job_feed(j,s+17,strlen(s)-17);g_assert_cmpstr(j->text->str,==,"Hola");g_assert_true(j->finished);job_free(j);return 0;}
 int main(int argc,char **argv){
     if(argc>1&&!strcmp(argv[1],"--self-test"))return selftest();gboolean smoke=argc>1&&!strcmp(argv[1],"--smoke");paths(argv[0]);curl_global_init(CURL_GLOBAL_DEFAULT);gtk_init(NULL,NULL);load();
-    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");gtk_window_set_default_size(GTK_WINDOW(win),850,760);gtk_widget_set_size_request(win,360,440);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);
+    win=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(win),"NexoAI");GdkPixbuf *icon=gdk_pixbuf_new_from_resource_at_scale("/com/nexo/desktop/welcome.svg",64,64,TRUE,NULL);if(icon){gtk_window_set_icon(GTK_WINDOW(win),icon);g_object_unref(icon);}gtk_window_set_default_size(GTK_WINDOW(win),850,760);gtk_widget_set_size_request(win,360,440);g_signal_connect(win,"destroy",G_CALLBACK(closewin),NULL);
     css=gtk_css_provider_new();gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);appearance();
     root=box(GTK_ORIENTATION_VERTICAL,8);cls(root,"root");gtk_widget_set_margin_top(root,10);gtk_widget_set_margin_bottom(root,10);gtk_widget_set_margin_start(root,14);gtk_widget_set_margin_end(root,14);gtk_container_add(GTK_CONTAINER(win),root);g_signal_connect(win,"size-allocate",G_CALLBACK(resize),root);
     GtkWidget *top=box(GTK_ORIENTATION_HORIZONTAL,9);pack(top,btn("☰","Historial",G_CALLBACK(history),NULL),FALSE);GtkWidget *brand=box(GTK_ORIENTATION_VERTICAL,2),*name=label("✦ NexoAI","brand");gtk_label_set_xalign(GTK_LABEL(name),0);pack(brand,name,FALSE);title=label("","muted");gtk_label_set_xalign(GTK_LABEL(title),0);gtk_label_set_ellipsize(GTK_LABEL(title),PANGO_ELLIPSIZE_END);pack(brand,title,FALSE);pack(top,brand,TRUE);pack(top,btn("＋","Nuevo chat",G_CALLBACK(fresh),NULL),FALSE);pack(top,btn("⚙","Configuración",G_CALLBACK(settings),NULL),FALSE);pack(root,top,FALSE);pack(root,gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),FALSE);

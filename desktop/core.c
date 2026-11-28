@@ -1,6 +1,7 @@
 #include "core.h"
 #include <curl/curl.h>
 #include <string.h>
+#include <stdlib.h>
 
 void keys_clear(Keys *k){g_free(k->gemini);g_free(k->cloud);g_free(k->account);memset(k,0,sizeof *k);}
 static gboolean token(const char *s){return s && strlen(s)>=10 && strlen(s)<=1024 && strspn(s,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.~-")==strlen(s);}
@@ -90,7 +91,11 @@ gpointer job_run(gpointer p){
     if(j->cloud&&!g_str_has_suffix(j->url,"flux-1-schnell")){
         form=curl_mime_init(c);const char *key;json_t *v;json_object_foreach(j->payload,key,v){
             curl_mimepart *part=curl_mime_addpart(form);curl_mime_name(part,key);
-            if(json_is_string(v))curl_mime_data(part,json_string_value(v),CURL_ZERO_TERMINATED);
+            if(g_str_has_prefix(key,"input_image_")&&json_is_string(v)){
+                gsize n;guchar *raw=g_base64_decode(json_string_value(v),&n);
+                curl_mime_filename(part,"reference.jpg");curl_mime_type(part,"image/jpeg");
+                curl_mime_data(part,(const char*)raw,n);g_free(raw);
+            }else if(json_is_string(v))curl_mime_data(part,json_string_value(v),CURL_ZERO_TERMINATED);
             else {char *number=json_dumps(v,JSON_ENCODE_ANY);curl_mime_data(part,number,CURL_ZERO_TERMINATED);free(number);}
         }curl_easy_setopt(c,CURLOPT_MIMEPOST,form);
     }else{body=json_dumps(j->payload,JSON_COMPACT);if(!body||strlen(body)>19*1024*1024){fail(j,"Solicitud demasiado grande.");goto end;}h=curl_slist_append(h,"Content-Type: application/json");curl_easy_setopt(c,CURLOPT_POSTFIELDS,body);}
