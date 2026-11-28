@@ -1,0 +1,27 @@
+@define-color bg #0A1510;
+@define-color panel #14251D;
+@define-color soft #192F23;
+@define-color ink #F2F5F3;
+@define-color muted #A5B5AC;
+@define-color border #2B4437;
+@define-color accent #A0F5B5;
+@define-color bubble #233E30;
+@define-color onaccent #092016;
+window,dialog,notebook,viewport,scrolledwindow,box.root {background-color:@bg;color:@ink}
+label {color:@ink}
+label.muted {color:@muted;font-size:11pt}
+label.brand {font-size:19pt;font-weight:750}
+label.hero {font-size:25pt;font-weight:700}
+label.assistant {color:@accent;font-weight:700}
+button {background-image:none;background-color:@soft;color:@ink;border:1px solid transparent;border-radius:20px;box-shadow:none;text-shadow:none;padding:8px 12px}
+button:hover {border-color:@accent}
+button:disabled {opacity:.45}
+button.send {background-color:@accent;color:@onaccent;font-weight:bold;font-size:17pt;min-width:30px}
+button.tile {background-color:@panel;border:1px solid @border;border-radius:20px;min-height:56px}
+box.bubble {background-color:@bubble;border-radius:22px 22px 8px 22px;padding:12px}
+box.composer {background-color:@panel;border:1px solid @border;border-radius:25px;padding:6px}
+textview,textview text,entry,combobox button {background-color:@panel;color:@ink;border-color:@border}
+textview {border-radius:12px}
+notebook header,notebook tab {background-color:@soft;color:@ink;border-color:@border}
+notebook tab:checked {background-color:@bubble}
+separator {background-color:@border}

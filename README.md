@@ -68,15 +68,15 @@ La bienvenida incluye una ilustración vectorial original dibujada con Canvas y 
 Título integrado en el encabezado, estados de finalización ocultos, progreso y errores visibles. Historial con favoritos, hoy, ayer, últimos 7 días y anteriores; las conversaciones sin fecha previa quedan en Anteriores. Pulsación prolongada para administrarlas. Diálogos de hasta 600 dp y tarjetas de imagen redondeadas. Sin nuevas dependencias.
 
 
-## Windows, Linux y HTML (experimental)
+## Windows, Linux y HTML (edición experimental)
 
-En Actions → **Compilar Nexo multiplataforma**:
-- Nexo-Windows-x64: extraé Nexo.exe y ejecutalo.
-- Nexo-Linux-x64: extraé Nexo, ejecutá chmod +x Nexo y luego ./Nexo. Compilado en Ubuntu 22.04; requiere glibc compatible.
-- Nexo-HTML: extraé index.html y abrilo en un navegador moderno. Las llamadas directas dependen de CORS del proveedor; si hay un bloqueo, usá la edición de escritorio.
+Windows y Linux tienen cliente de escritorio **compilado en C**, con GTK 3, Cairo, libcurl y Jansson. No usan navegador, servidor local, Electron, WebView, Python ni Node en ejecución. Los assets CSS y SVG se compilan como GResource; la bienvenida también se dibuja con Cairo. La paleta y estructura reproducen el diseño verde de Android.
 
-Windows y Linux utilizan el navegador instalado y un servidor local Python empaquetado; sin Electron ni servidor remoto. Cerrá la consola para detenerlo. El puerto predeterminado 8765 mantiene un origen estable para el historial. Si está ocupado, ejecutá Nexo --port 8766 (historial separado por puerto). Desde fuentes: python desktop.py (Python 3.10+).
+En Actions → **Compilar Nexo multiplataforma nativo** se generan:
+- Nexo-Windows-x64: extraé toda la carpeta, ejecutá Nexo.exe. Incluye DLL y recursos de GTK.
+- Nexo-Linux-x64: extraé el tar.gz y ejecutá ./Nexo. Requiere bibliotecas GTK 3, libcurl y Jansson compatibles con Ubuntu 22.04; no requiere instalar Nexo.
+- Nexo-HTML: abrí index.html en un navegador moderno. Edición separada; las llamadas directas a las API dependen de CORS.
 
-La interfaz compartida incluye streaming Gemini, cuatro modos, generación de imágenes explícita o automática con confirmación, importación TXT, historial textual, adjuntos, tema, tipografía, exportación y código copiable/descargable. Las claves viven solo en memoria; las imágenes y binarios adjuntos se pierden al cerrar la página. No hay paridad completa con Android ni sincronización. La voz depende del navegador. El relay permite únicamente endpoints fijos y exige un token de sesión local. No publiques apis.txt. No se prueban APIs reales con credenciales en CI.
+Compilación de escritorio: make -C desktop, make -C desktop test. Dependencias de desarrollo: compilador C, pkg-config, GTK 3, libcurl, Jansson y glib-compile-resources. En Windows, MSYS2 UCRT64. CI prueba el núcleo y el arranque gráfico. No se prueban credenciales reales. La versión Android queda intacta.
 
-Pruebas: python -m unittest discover -s desktop/tests; node desktop/tests/check-web.cjs. CI comprueba también el arranque de los binarios.
+Para detalles y diferencias funcionales, ver [desktop/PORTABLE.md](desktop/PORTABLE.md). La edición HTML conserva claves en memoria y solo persiste el historial textual.

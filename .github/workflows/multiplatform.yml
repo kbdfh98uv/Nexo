@@ -1,37 +1,62 @@
-name: Compilar Nexo multiplataforma
+name: Compilar Nexo multiplataforma nativo
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2022
-            name: Nexo-Windows-x64
-            binary: Nexo.exe
-          - os: ubuntu-22.04
-            name: Nexo-Linux-x64
-            binary: Nexo
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: python -m unittest discover -s desktop/tests
-      - run: node desktop/tests/check-web.cjs
-      - run: python -m pip install pyinstaller==6.16.0
-      - run: python -m PyInstaller --noconfirm --clean --onefile --name Nexo --add-data "web/index.html:web" desktop.py
-      - run: python desktop/tests/smoke.py dist/${{ matrix.binary }}
+      - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libcurl4-openssl-dev libjansson-dev xvfb xauth
+      - run: make -C desktop
+      - run: desktop/build/Nexo --self-test
+      - run: xvfb-run -a desktop/build/Nexo --smoke
+      - run: bash desktop/package-linux.sh
+      - run: xvfb-run -a dist/Nexo-Linux-x64/Nexo --smoke
+      - run: tar -czf Nexo-Linux-x64.tar.gz -C dist Nexo-Linux-x64
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          path: dist/${{ matrix.binary }}
+          name: Nexo-Linux-x64
+          path: Nexo-Linux-x64.tar.gz
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-jansson
+            mingw-w64-ucrt-x86_64-ca-certificates
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+      - run: make -C desktop
+      - run: desktop/build/Nexo.exe --self-test
+      - run: bash desktop/package-windows.sh
+      - name: Test portable package
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $exe = (Resolve-Path dist/Nexo-Windows-x64/Nexo.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru
+          if (!$p.WaitForExit(20000)) { $p.Kill(); throw 'GUI startup timed out' }
+          if ($p.ExitCode -ne 0) { throw "GUI startup failed: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexo-Windows-x64
+          path: dist/Nexo-Windows-x64/
           if-no-files-found: error
   html:
     runs-on: ubuntu-22.04
