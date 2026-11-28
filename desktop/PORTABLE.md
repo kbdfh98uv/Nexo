@@ -2,7 +2,7 @@
 
 Windows: extraé toda la carpeta y ejecutá Nexo.exe. No requiere instalar Python, Node, navegador ni GTK por separado. Conservá las DLL, certificados y directorios de recursos al lado del ejecutable. No es un único EXE estático.
 
-Linux x86-64: extraé el tar.gz y ejecutá ./Nexo. Requiere GTK 3, libcurl y Jansson compatibles con Ubuntu 22.04; en Debian/Ubuntu: sudo apt install libgtk-3-0 libcurl4 libjansson4 (los nombres pueden variar). No necesita instalar Nexo ni abrir un navegador. No es un AppImage ni un binario universal.
+Linux x86-64: extraé el tar.gz y ejecutá ./Nexo. Incluye las bibliotecas GTK 3, libcurl, Jansson y sus dependencias enlazadas, además de los recursos de GTK. Requiere un sistema x86-64 con glibc compatible con Ubuntu 22.04 y una sesión gráfica X11/Wayland; usa el sistema de fuentes y controladores del anfitrión. No necesita instalar Nexo ni abrir un navegador. No es un AppImage ni un binario universal.
 
 Los chats y las preferencias se guardan en data junto al ejecutable (en Linux bin/data); si la carpeta no es escribible, se intenta usar el directorio de datos del usuario. No hay sincronización con Android. Las API quedan solo en memoria durante la sesión. El archivo apis.txt original contiene secretos: no se comparte ni se sube a GitHub.
 
