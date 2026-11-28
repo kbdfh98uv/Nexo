@@ -1,0 +1,12 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('web/index.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(script);
+const parser=script.slice(script.indexOf('function parseKeys('),script.indexOf('function openConfig('));
+const parse=vm.runInNewContext(parser+';parseKeys');
+const value=parse('Gemini\nAPI: abcdefghijk\nCloudflare\nAPI:abcdefghijk\nID: '+ 'a'.repeat(32));
+assert.equal(value.gemini,'abcdefghijk');
+assert.equal(value.account,'a'.repeat(32));
+assert.throws(()=>parse('Gemini\nAPI:abc'));
+assert.throws(()=>parse('Gemini\nGemini'));
+console.log('HTML JavaScript and credential import tests passed');

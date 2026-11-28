@@ -66,3 +66,17 @@ La bienvenida incluye una ilustración vectorial original dibujada con Canvas y 
 ## Navegación compacta (5.2)
 
 Título integrado en el encabezado, estados de finalización ocultos, progreso y errores visibles. Historial con favoritos, hoy, ayer, últimos 7 días y anteriores; las conversaciones sin fecha previa quedan en Anteriores. Pulsación prolongada para administrarlas. Diálogos de hasta 600 dp y tarjetas de imagen redondeadas. Sin nuevas dependencias.
+
+
+## Windows, Linux y HTML (experimental)
+
+En Actions → **Compilar Nexo multiplataforma**:
+- Nexo-Windows-x64: extraé Nexo.exe y ejecutalo.
+- Nexo-Linux-x64: extraé Nexo, ejecutá chmod +x Nexo y luego ./Nexo. Compilado en Ubuntu 22.04; requiere glibc compatible.
+- Nexo-HTML: extraé index.html y abrilo en un navegador moderno. Las llamadas directas dependen de CORS del proveedor; si hay un bloqueo, usá la edición de escritorio.
+
+Windows y Linux utilizan el navegador instalado y un servidor local Python empaquetado; sin Electron ni servidor remoto. Cerrá la consola para detenerlo. El puerto predeterminado 8765 mantiene un origen estable para el historial. Si está ocupado, ejecutá Nexo --port 8766 (historial separado por puerto). Desde fuentes: python desktop.py (Python 3.10+).
+
+La interfaz compartida incluye streaming Gemini, cuatro modos, generación de imágenes explícita o automática con confirmación, importación TXT, historial textual, adjuntos, tema, tipografía, exportación y código copiable/descargable. Las claves viven solo en memoria; las imágenes y binarios adjuntos se pierden al cerrar la página. No hay paridad completa con Android ni sincronización. La voz depende del navegador. El relay permite únicamente endpoints fijos y exige un token de sesión local. No publiques apis.txt. No se prueban APIs reales con credenciales en CI.
+
+Pruebas: python -m unittest discover -s desktop/tests; node desktop/tests/check-web.cjs. CI comprueba también el arranque de los binarios.
